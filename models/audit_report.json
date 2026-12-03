@@ -1,0 +1,33 @@
+{
+  "topic": "03-ergoskeleton-3d-pose-edge",
+  "verdict": "PASS",
+  "passed_checks": "5/5",
+  "checks": {
+    "stgcn_roc_auc_ge_0_85": true,
+    "stgcn_beats_kinematic_baseline": true,
+    "gated_fpr_adl_under_8pct": true,
+    "onnx_cpu_p95_under_10ms": true,
+    "onnx_size_under_2mb": true
+  },
+  "urfd_benchmark": {
+    "n_train_windows": 518,
+    "n_test_windows": 208,
+    "stgcn_roc_auc": 0.8638,
+    "stgcn_f1_raw": 0.8235,
+    "stgcn_fpr_adl_raw": 0.0067,
+    "stgcn_gated_f1": 0.82,
+    "stgcn_gated_fpr_adl": 0.0,
+    "kinematic_baseline_roc_auc": 0.7354,
+    "kinematic_baseline_f1": 0.6588,
+    "unseen_holdout_clips_accuracy": "7/8"
+  },
+  "vps_suitability": {
+    "runtime_stack": "Browser WASM MediaPipe + FastAPI ONNX Runtime CPU (0 byte raw image persisted)",
+    "onnx_size_kb": 366.64,
+    "cpu_median_ms": 1.055,
+    "cpu_p95_ms": 1.238,
+    "estimated_container_ram_mb": "65-95 MiB",
+    "verdict_note": "Paling ringan di VPS (tanpa OpenCV/PyTorch/MediaPipe server-side) & langsung unggul +12% AUC di atas baseline kinematika."
+  },
+  "audited_at": "2026-12-03T06:17:08.474053+00:00"
+}

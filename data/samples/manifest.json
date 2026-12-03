@@ -1,0 +1,58 @@
+[
+  {
+    "clip_id": "fall-16-cam0",
+    "true_label": "fall",
+    "display_name": "URFD Holdout \u2014 Fall #16",
+    "fps": 30.0,
+    "n_frames": 55
+  },
+  {
+    "clip_id": "fall-17-cam0",
+    "true_label": "fall",
+    "display_name": "URFD Holdout \u2014 Fall #17",
+    "fps": 30.0,
+    "n_frames": 95
+  },
+  {
+    "clip_id": "fall-18-cam0",
+    "true_label": "fall",
+    "display_name": "URFD Holdout \u2014 Fall #18",
+    "fps": 30.0,
+    "n_frames": 65
+  },
+  {
+    "clip_id": "fall-19-cam0",
+    "true_label": "fall",
+    "display_name": "URFD Holdout \u2014 Fall #19",
+    "fps": 30.0,
+    "n_frames": 100
+  },
+  {
+    "clip_id": "adl-21-cam0",
+    "true_label": "adl",
+    "display_name": "URFD Holdout \u2014 ADL #21",
+    "fps": 30.0,
+    "n_frames": 204
+  },
+  {
+    "clip_id": "adl-22-cam0",
+    "true_label": "adl",
+    "display_name": "URFD Holdout \u2014 ADL #22",
+    "fps": 30.0,
+    "n_frames": 175
+  },
+  {
+    "clip_id": "adl-23-cam0",
+    "true_label": "adl",
+    "display_name": "URFD Holdout \u2014 ADL #23",
+    "fps": 30.0,
+    "n_frames": 177
+  },
+  {
+    "clip_id": "adl-24-cam0",
+    "true_label": "adl",
+    "display_name": "URFD Holdout \u2014 ADL #24",
+    "fps": 30.0,
+    "n_frames": 70
+  }
+]
