@@ -5,4 +5,8 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8102:8000"
+    volumes:
+      - ./data/runtime:/app/data/runtime
+    environment:
+      - ERGO_DB_PATH=/app/data/runtime/ergoskeleton.db
     mem_limit: 384m

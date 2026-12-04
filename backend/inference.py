@@ -129,7 +129,10 @@ class ErgoSkeletonEngine:
         return res
 
     def infer_window(
-        self, frames: list[list[list[float]]], vis: Optional[list[float]] = None
+        self,
+        frames: list[list[list[float]]],
+        vis: Optional[list[float]] = None,
+        fall_threshold: float = 0.55,
     ) -> InferWindowResponse:
         t0 = time.perf_counter()
         arr = np.array(frames, dtype=np.float32)  # (L, 17, 3)
@@ -148,7 +151,7 @@ class ErgoSkeletonEngine:
         latest_kin = compute_rula_reba(norm_seq[-1], vis_17=vis_arr)
         trunks = [compute_rula_reba(norm_seq[k], vis_17=vis_arr)["trunk_flexion_deg"] for k in range(0, T_WINDOW, 5)]
         vel_y = np.diff(norm_seq[:, 9:11, 1], axis=0, prepend=norm_seq[:1, 9:11, 1])
-        cls_name, gated = classify_activity_and_gate(pr, trunks, vel_y)
+        cls_name, gated = classify_activity_and_gate(pr, trunks, vel_y, prob_thr=fall_threshold)
 
         inf_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         payload_bytes = int(arr.shape[0] * arr.shape[1] * arr.shape[2] * 4)

@@ -9,6 +9,7 @@ venv/
 # Raw videos & runtime SQLite DB
 data/raw_videos/
 data/ergoskeleton.db*
+data/runtime/
 
 # Frontend
 frontend/node_modules/
