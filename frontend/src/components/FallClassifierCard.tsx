@@ -1,10 +1,11 @@
-import { AlertTriangle, CheckCircle2, Cpu } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ShieldCheck } from "lucide-react";
+import { humanActivityState, humanSensitivityLabel } from "../lib/labels";
 
 interface Props {
   predictedClass: string;
   fallProb: number;
   postFallAlert: boolean;
-  inferenceMs: number | null;
+  inferenceMs?: number | null;
   threshold?: number;
 }
 
@@ -12,65 +13,77 @@ export function FallClassifierCard({
   predictedClass,
   fallProb,
   postFallAlert,
-  inferenceMs,
   threshold = 0.55,
 }: Props) {
   const pct = Math.round(fallProb * 100);
   const thrPct = Math.round(threshold * 100);
+  const sensitivityName = humanSensitivityLabel(threshold);
+  const statusLabel = humanActivityState(predictedClass, postFallAlert);
 
   return (
     <div
-      className={`rounded-xl border p-4 space-y-3 transition-colors ${
-        postFallAlert ? "border-rose-500/70 bg-rose-950/30" : "border-slate-800 bg-slate-900/70"
+      className={`rounded-[14px] border p-5 space-y-3.5 transition-colors ${
+        postFallAlert
+          ? "border-[var(--alert)] bg-[var(--alert-soft)]"
+          : "border-[var(--border)] bg-[var(--bg-surface)]"
       }`}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-          ST-GCN Activity &amp; Fall Gate
+        <span className="font-display text-sm font-semibold text-[var(--ink)]">
+          Fall &amp; Activity Monitor
         </span>
-        {inferenceMs !== null && (
-          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-cyan-300 tabular-nums">
-            <Cpu className="h-3.5 w-3.5" aria-hidden="true" /> {inferenceMs.toFixed(2)} ms ONNX
-          </span>
-        )}
+        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--safe-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--safe)]">
+          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+          On-device AI active
+        </span>
       </div>
 
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
           {postFallAlert ? (
-            <AlertTriangle className="h-5 w-5 text-rose-400" aria-hidden="true" />
+            <AlertTriangle className="h-5 w-5 text-[var(--alert-text)]" aria-hidden="true" />
           ) : (
-            <CheckCircle2 className="h-5 w-5 text-emerald-400" aria-hidden="true" />
+            <CheckCircle2 className="h-5 w-5 text-[var(--safe)]" aria-hidden="true" />
           )}
           <span
-            className={`font-mono text-base font-bold ${
-              postFallAlert ? "text-rose-300" : "text-emerald-300"
+            className={`font-display text-lg font-bold ${
+              postFallAlert ? "text-[var(--alert-text)]" : "text-[var(--ink)]"
             }`}
           >
-            {predictedClass}
+            {statusLabel}
           </span>
         </div>
-        <span className="font-mono text-lg font-bold tabular-nums text-white">{pct}%</span>
+        <span className="font-mono text-lg font-semibold tabular-nums text-[var(--ink)]">
+          {pct}%
+        </span>
       </div>
 
-      <div className="relative h-2.5 w-full overflow-hidden rounded-full border border-slate-800 bg-slate-950">
+      <div className="relative h-2.5 w-full overflow-hidden rounded-full border border-[var(--border)] bg-[var(--bg-inset)]">
         <div
-          className={`h-full transition-all duration-150 ${
-            pct >= thrPct ? "bg-rose-500" : pct >= Math.max(25, thrPct - 25) ? "bg-amber-400" : "bg-emerald-500"
-          }`}
-          style={{ width: `${pct}%` }}
+          className="h-full transition-all duration-150"
+          style={{
+            width: `${pct}%`,
+            backgroundColor:
+              pct >= thrPct
+                ? "var(--alert)"
+                : pct >= Math.max(25, thrPct - 25)
+                  ? "var(--caution)"
+                  : "var(--safe)",
+          }}
         />
         <div
-          title={`Fall Gate Threshold: ${thrPct}%`}
-          className="absolute top-0 bottom-0 w-0.5 bg-amber-300/90"
+          title={`Alert Sensitivity: ${sensitivityName} (${thrPct}%)`}
+          className="absolute top-0 bottom-0 w-0.5 bg-[var(--ink)]"
           style={{ left: `${thrPct}%` }}
         />
       </div>
 
-      <div className="flex items-center justify-between font-mono text-[10px] text-slate-400 tabular-nums">
-        <span>0% ADL Safe</span>
-        <span>Gate Threshold: {thrPct}%</span>
-        <span>100% Fall</span>
+      <div className="flex items-center justify-between text-xs text-[var(--ink-muted)] tabular-nums">
+        <span>Safe range</span>
+        <span>
+          Sensitivity: {sensitivityName} ({thrPct}%)
+        </span>
+        <span>Fall risk</span>
       </div>
     </div>
   );

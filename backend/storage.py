@@ -168,8 +168,8 @@ class ErgoStorage:
             starter_cameras = [
                 (
                     "cam_lobby_01",
-                    "Lobby Entrance CCTV-01",
-                    "Main Lobby — Ground Floor",
+                    "Main Lobby",
+                    "Ground Floor Entrance",
                     "WEBCAM",
                     "PRIVACY_WIREFRAME",
                     0.55,
@@ -182,8 +182,8 @@ class ErgoStorage:
                 ),
                 (
                     "cam_ward_02",
-                    "Care Ward 3B CCTV-02",
-                    "Elderly Care Wing 3B",
+                    "Care Wing Room 3B",
+                    "Resident Care Wing",
                     "VIDEO_FILE",
                     "PRIVACY_SILHOUETTE",
                     0.55,
@@ -196,8 +196,8 @@ class ErgoStorage:
                 ),
                 (
                     "cam_warehouse_03",
-                    "Warehouse Bay A CCTV-03",
-                    "Logistics Bay A",
+                    "Warehouse Bay A",
+                    "Loading & Logistics Bay A",
                     "URFD_BENCHMARK",
                     "PRIVACY_WIREFRAME",
                     0.55,
@@ -235,8 +235,8 @@ class ErgoStorage:
             VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                "ErgoSkeleton Facility Command",
-                "K3 Safety Operator",
+                "Siluet Safety Workspace",
+                "Safety Coordinator",
                 "PRIVACY_WIREFRAME",
                 0.55,
                 1,

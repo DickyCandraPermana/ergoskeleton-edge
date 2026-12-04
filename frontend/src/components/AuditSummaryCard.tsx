@@ -17,68 +17,70 @@ export function AuditSummaryCard({ audit }: Props) {
   const { urfd_benchmark: bm, vps_suitability: vps } = audit;
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
-      <div className="flex items-center justify-between gap-2">
+    <div className="surface-card p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+          <h3 className="font-display text-base font-semibold text-[var(--ink)]">
             Automated Suitability Audit
           </h3>
-          <p className="text-[11px] text-slate-400">
-            URFD Holdout ({bm.n_test_windows} windows · {bm.unseen_holdout_clips_accuracy} unseen clips)
+          <p className="text-xs text-[var(--ink-muted)]">
+            URFD Holdout ({bm.n_test_windows} windows · {bm.unseen_holdout_clips_accuracy} unseen
+            clips)
           </p>
         </div>
         <span
-          className={`rounded-md px-2.5 py-0.5 font-mono text-[11px] font-bold ring-1 ${
+          className={`rounded-full px-3 py-1 font-mono text-xs font-semibold ${
             audit.verdict === "PASS"
-              ? "bg-emerald-500/15 text-emerald-300 ring-emerald-500/40"
-              : "bg-amber-500/15 text-amber-200 ring-amber-500/40"
+              ? "bg-[var(--safe-soft)] text-[var(--safe)]"
+              : "bg-[var(--caution-soft)] text-[var(--caution)]"
           }`}
         >
           {audit.verdict} ({audit.passed_checks})
         </span>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 font-mono text-[11px] tabular-nums">
-        <div className="rounded-lg border border-slate-800/70 bg-slate-950/80 p-2.5">
-          <div className="text-[10px] text-slate-400">ST-GCN (ONNX)</div>
-          <div className="mt-0.5 font-semibold text-emerald-400">
+      <div className="grid grid-cols-2 gap-2.5 font-mono text-xs tabular-nums sm:grid-cols-4">
+        <div className="inset-panel p-3">
+          <div className="text-[11px] text-[var(--ink-muted)]">ST-GCN (ONNX)</div>
+          <div className="mt-1 font-semibold text-[var(--safe)]">
             AUC {bm.stgcn_roc_auc.toFixed(3)} · F1 {bm.stgcn_gated_f1.toFixed(3)}
           </div>
         </div>
-        <div className="rounded-lg border border-slate-800/70 bg-slate-950/80 p-2.5">
-          <div className="text-[10px] text-slate-400">Kinematic Baseline</div>
-          <div className="mt-0.5 font-semibold text-slate-300">
-            AUC {bm.kinematic_baseline_roc_auc.toFixed(3)} · F1 {bm.kinematic_baseline_f1.toFixed(3)}
+        <div className="inset-panel p-3">
+          <div className="text-[11px] text-[var(--ink-muted)]">Kinematic Baseline</div>
+          <div className="mt-1 font-semibold text-[var(--ink)]">
+            AUC {bm.kinematic_baseline_roc_auc.toFixed(3)} · F1{" "}
+            {bm.kinematic_baseline_f1.toFixed(3)}
           </div>
         </div>
-        <div className="rounded-lg border border-slate-800/70 bg-slate-950/80 p-2.5">
-          <div className="text-[10px] text-slate-400">Gated FPR (ADL)</div>
-          <div className="mt-0.5 font-semibold text-cyan-300">
+        <div className="inset-panel p-3">
+          <div className="text-[11px] text-[var(--ink-muted)]">Gated FPR (ADL)</div>
+          <div className="mt-1 font-semibold text-[var(--primary-text)]">
             {(bm.stgcn_gated_fpr_adl * 100).toFixed(1)}%
           </div>
         </div>
-        <div className="rounded-lg border border-slate-800/70 bg-slate-950/80 p-2.5">
-          <div className="text-[10px] text-slate-400">ONNX CPU / Size</div>
-          <div className="mt-0.5 font-semibold text-slate-200">
+        <div className="inset-panel p-3">
+          <div className="text-[11px] text-[var(--ink-muted)]">ONNX CPU / Size</div>
+          <div className="mt-1 font-semibold text-[var(--ink)]">
             {vps.cpu_median_ms} ms / {vps.onnx_size_kb} KB
           </div>
         </div>
       </div>
 
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         {Object.entries(audit.checks).map(([key, ok]) => (
-          <div key={key} className="flex items-center justify-between text-[11px]">
-            <span className="text-slate-300">{CHECK_LABELS[key] ?? key}</span>
+          <div key={key} className="flex items-center justify-between gap-2 text-xs">
+            <span className="text-[var(--ink)]">{CHECK_LABELS[key] ?? key}</span>
             {ok ? (
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--safe)]" aria-hidden="true" />
             ) : (
-              <XCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" aria-hidden="true" />
+              <XCircle className="h-4 w-4 shrink-0 text-[var(--alert-text)]" aria-hidden="true" />
             )}
           </div>
         ))}
       </div>
 
-      <p className="border-t border-slate-800 pt-2 text-[11px] leading-relaxed text-slate-400">
+      <p className="border-t border-[var(--border)] pt-3 text-xs leading-relaxed text-[var(--ink-muted)]">
         {vps.verdict_note}
       </p>
     </div>

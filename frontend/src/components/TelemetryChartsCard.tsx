@@ -1,3 +1,4 @@
+import { humanPostureMode } from "../lib/labels";
 import type { KinematicsSummary } from "../types/ergoskeleton";
 
 interface Props {
@@ -36,10 +37,18 @@ function Sparkline({
     <svg
       viewBox={`0 0 ${w} ${h}`}
       aria-hidden="true"
-      className="h-14 w-full rounded border border-slate-800/70 bg-slate-950"
+      className="h-14 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-inset)]"
     >
       {thrY !== null && (
-        <line x1={0} y1={thrY} x2={w} y2={thrY} stroke="#f59e0b" strokeDasharray="3 3" strokeWidth={1} />
+        <line
+          x1={0}
+          y1={thrY}
+          x2={w}
+          y2={thrY}
+          stroke="var(--caution)"
+          strokeDasharray="3 3"
+          strokeWidth={1}
+        />
       )}
       {values.length > 1 && <path d={pts} fill="none" stroke={color} strokeWidth={2} />}
     </svg>
@@ -53,75 +62,84 @@ export function TelemetryChartsCard({
   fallHistory,
   fallThreshold = 0.55,
 }: Props) {
+  const modeLabel = humanPostureMode(
+    kinematics.active_mode,
+    kinematics.occlusion_fallback_triggered
+  );
+
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
+    <div className="surface-card p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-          Biomechanical Telemetry (One-Euro Smoothed)
+        <span className="font-display text-sm font-semibold text-[var(--ink)]">
+          Posture &amp; Motion Trends
         </span>
         <span
-          className={`rounded-md px-2.5 py-0.5 font-mono text-[10px] font-semibold ring-1 ${
+          className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
             kinematics.occlusion_fallback_triggered
-              ? "bg-amber-500/15 text-amber-200 ring-amber-500/40"
-              : "bg-cyan-500/15 text-cyan-200 ring-cyan-500/40"
+              ? "bg-[var(--caution-soft)] text-[var(--caution)]"
+              : "bg-[var(--primary-soft)] text-[var(--primary-text)]"
           }`}
         >
-          {kinematics.active_mode}
-          {kinematics.occlusion_fallback_triggered ? " (Lower-Body Occluded)" : ""}
+          {modeLabel}
         </span>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="space-y-1">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-slate-400">Neck Flexion</span>
-            <span className="font-mono font-semibold text-cyan-300 tabular-nums">
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-[var(--ink-muted)]">Neck Tilt</span>
+            <span className="font-mono font-semibold text-[var(--primary-text)] tabular-nums">
               {kinematics.neck_flexion_deg.toFixed(1)}°
             </span>
           </div>
-          <Sparkline values={neckHistory} maxVal={60} color="#22d3ee" threshold={20} />
+          <Sparkline values={neckHistory} maxVal={60} color="var(--primary)" threshold={20} />
         </div>
 
-        <div className="space-y-1">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-slate-400">Trunk Flexion</span>
-            <span className="font-mono font-semibold text-emerald-300 tabular-nums">
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-[var(--ink-muted)]">Back Bend</span>
+            <span className="font-mono font-semibold text-[var(--safe)] tabular-nums">
               {kinematics.trunk_flexion_deg.toFixed(1)}°
             </span>
           </div>
-          <Sparkline values={trunkHistory} maxVal={90} color="#34d399" threshold={36} />
+          <Sparkline values={trunkHistory} maxVal={90} color="var(--safe)" threshold={36} />
         </div>
 
-        <div className="space-y-1">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-slate-400">ST-GCN Fall Prob</span>
-            <span className="font-mono font-semibold text-rose-300 tabular-nums">
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-[var(--ink-muted)]">Fall Risk</span>
+            <span className="font-mono font-semibold text-[var(--alert-text)] tabular-nums">
               {((fallHistory[fallHistory.length - 1] ?? 0) * 100).toFixed(0)}%
             </span>
           </div>
           <Sparkline
             values={fallHistory.map((v) => v * 100)}
             maxVal={100}
-            color="#fb7185"
+            color="var(--alert)"
             threshold={Math.round(fallThreshold * 100)}
           />
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2 text-center font-mono text-[11px] tabular-nums">
-        <div className="rounded-lg border border-slate-800/70 bg-slate-950/80 p-2">
-          <div className="text-[10px] text-slate-400">RULA Score (1-7)</div>
-          <div className="mt-0.5 text-sm font-bold text-white">{kinematics.rula_score}</div>
-        </div>
-        <div className="rounded-lg border border-slate-800/70 bg-slate-950/80 p-2">
-          <div className="text-[10px] text-slate-400">REBA Score (1-15)</div>
-          <div className="mt-0.5 text-sm font-bold text-white">
-            {kinematics.reba_score !== null ? kinematics.reba_score : "N/A (Desk)"}
+      <div className="grid grid-cols-3 gap-2.5 text-center text-xs tabular-nums">
+        <div className="inset-panel p-2.5">
+          <div className="text-[11px] text-[var(--ink-muted)]">Upper-Body Risk (1-7)</div>
+          <div className="mt-0.5 font-mono text-sm font-bold text-[var(--ink)]">
+            {kinematics.rula_score}
           </div>
         </div>
-        <div className="rounded-lg border border-slate-800/70 bg-slate-950/80 p-2">
-          <div className="text-[10px] text-slate-400">Action Level</div>
-          <div className="mt-0.5 truncate text-[11px] font-semibold text-amber-300" title={kinematics.action_level}>
+        <div className="inset-panel p-2.5">
+          <div className="text-[11px] text-[var(--ink-muted)]">Full-Body Risk (1-15)</div>
+          <div className="mt-0.5 font-mono text-sm font-bold text-[var(--ink)]">
+            {kinematics.reba_score !== null ? kinematics.reba_score : "Desk view"}
+          </div>
+        </div>
+        <div className="inset-panel p-2.5">
+          <div className="text-[11px] text-[var(--ink-muted)]">Posture Status</div>
+          <div
+            className="mt-0.5 truncate text-xs font-semibold text-[var(--caution)]"
+            title={kinematics.action_level}
+          >
             {kinematics.action_level}
           </div>
         </div>

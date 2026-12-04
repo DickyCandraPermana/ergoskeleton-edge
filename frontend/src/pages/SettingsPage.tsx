@@ -2,14 +2,18 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
   Check,
+  Compass,
   Copy,
   KeyRound,
+  Moon,
   Plus,
   RefreshCw,
   Send,
+  Sun,
   Trash2,
   Volume2,
 } from "lucide-react";
+import { useTheme } from "../context/ThemeContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import {
   createWebhook,
@@ -22,6 +26,7 @@ import {
   updateWorkspaceSettings,
 } from "../lib/api";
 import { playTestChime, unlockAudioContext } from "../lib/audioAlarm";
+import { humanPrivacyMode, humanProviderName, humanSensitivityLabel } from "../lib/labels";
 import type {
   PrivacyRenderMode,
   WebhookItem,
@@ -29,15 +34,45 @@ import type {
   WebhookProvider,
 } from "../types/ergoskeleton";
 
-const PROVIDERS: WebhookProvider[] = ["DISCORD", "SLACK", "TELEGRAM", "GENERIC"];
+type SettingsTab = "workspace" | "channels" | "developer";
+
+const PROVIDERS: WebhookProvider[] = ["TELEGRAM", "SLACK", "DISCORD", "GENERIC"];
 const PRIVACY_MODES: PrivacyRenderMode[] = [
   "PRIVACY_WIREFRAME",
   "PRIVACY_SILHOUETTE",
   "OPERATOR_LIVE",
 ];
 
+const SENSITIVITY_OPTIONS = [
+  { label: "High (40%)", value: 0.4 },
+  { label: "Balanced (55%)", value: 0.55 },
+  { label: "Strict (70%)", value: 0.7 },
+];
+
+const PROVIDER_HINTS: Record<WebhookProvider, { placeholder: string; hint: string }> = {
+  TELEGRAM: {
+    placeholder: "https://api.telegram.org/bot<TOKEN>/sendMessage",
+    hint: "Paste your Telegram Bot API sendMessage URL and enter your group or chat ID below.",
+  },
+  SLACK: {
+    placeholder: "https://hooks.slack.com/services/T000/B000/XXXX",
+    hint: "Paste an Incoming Webhook URL from your Slack app settings.",
+  },
+  DISCORD: {
+    placeholder: "https://discord.com/api/webhooks/...",
+    hint: "Open Channel Settings -> Integrations -> Webhooks in Discord and copy the URL.",
+  },
+  GENERIC: {
+    placeholder: "https://your-service.example.com/alerts",
+    hint: "Receives a clean JSON safety alert payload over public HTTPS or HTTP.",
+  },
+};
+
 export function SettingsPage() {
-  const { workspace, refreshWorkspace } = useWorkspace();
+  const { theme, setTheme } = useTheme();
+  const { workspace, refreshWorkspace, openOnboarding } = useWorkspace();
+
+  const [activeTab, setActiveTab] = useState<SettingsTab>("workspace");
 
   const [webhooks, setWebhooks] = useState<WebhookItem[]>([]);
   const [logs, setLogs] = useState<WebhookLogItem[]>([]);
@@ -45,14 +80,12 @@ export function SettingsPage() {
   const [webhookError, setWebhookError] = useState<string | null>(null);
   const [webhookSuccess, setWebhookSuccess] = useState<string | null>(null);
 
-  // Add Webhook form
   const [whName, setWhName] = useState("");
-  const [whProvider, setWhProvider] = useState<WebhookProvider>("DISCORD");
+  const [whProvider, setWhProvider] = useState<WebhookProvider>("TELEGRAM");
   const [whUrl, setWhUrl] = useState("");
   const [whChatId, setWhChatId] = useState("");
   const [creatingWh, setCreatingWh] = useState(false);
 
-  // Workspace Settings form
   const [wsName, setWsName] = useState("");
   const [wsOperator, setWsOperator] = useState("");
   const [wsPrivacy, setWsPrivacy] = useState<PrivacyRenderMode>("PRIVACY_WIREFRAME");
@@ -107,7 +140,7 @@ export function SettingsPage() {
       setWhName("");
       setWhUrl("");
       setWhChatId("");
-      setWebhookSuccess("Webhook endpoint saved.");
+      setWebhookSuccess("Alert channel added.");
       await loadWebhooksAndLogs();
     } catch (err) {
       setWebhookError(err instanceof Error ? err.message : String(err));
@@ -123,8 +156,8 @@ export function SettingsPage() {
       const res = await testWebhook(wh.webhook_id);
       setWebhookSuccess(
         res.success
-          ? `Test webhook delivered to ${wh.name} (HTTP ${res.status_code ?? 200}).`
-          : `Test webhook failed for ${wh.name}: ${res.response_preview}`
+          ? `Test alert delivered to ${wh.name} (HTTP ${res.status_code ?? 200}).`
+          : `Test alert failed for ${wh.name}: ${res.response_preview}`
       );
       await loadWebhooksAndLogs();
     } catch (err) {
@@ -136,7 +169,9 @@ export function SettingsPage() {
     setWebhookError(null);
     try {
       const updated = await updateWebhook(wh.webhook_id, { enabled: !wh.enabled });
-      setWebhooks((prev) => prev.map((item) => (item.webhook_id === updated.webhook_id ? updated : item)));
+      setWebhooks((prev) =>
+        prev.map((item) => (item.webhook_id === updated.webhook_id ? updated : item))
+      );
     } catch (err) {
       setWebhookError(err instanceof Error ? err.message : String(err));
     }
@@ -166,7 +201,7 @@ export function SettingsPage() {
         browser_notifications_enabled: wsNotif,
       });
       await refreshWorkspace();
-      setWsMessage("Workspace settings saved.");
+      setWsMessage("Workspace preferences saved.");
     } catch (err) {
       setWsMessage(err instanceof Error ? err.message : String(err));
     } finally {
@@ -179,7 +214,7 @@ export function SettingsPage() {
     try {
       await rotateWorkspaceApiKey();
       await refreshWorkspace();
-      setWsMessage("Edge API key rotated.");
+      setWsMessage("Developer API key rotated.");
     } catch (err) {
       setWsMessage(err instanceof Error ? err.message : String(err));
     }
@@ -198,237 +233,335 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-white">Integrations &amp; Settings</h1>
-        <p className="text-xs text-slate-400">
-          Configure SSRF-guarded outbound webhooks, workspace safety defaults, and Edge API keys.
+      <div className="space-y-1">
+        <h1 className="font-display text-2xl font-bold text-[var(--ink)]">
+          Settings &amp; Alerts
+        </h1>
+        <p className="text-sm text-[var(--ink-muted)]">
+          Adjust workspace defaults, Daylight or Night-Shift appearance, team alert channels, and
+          developer keys.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left: Workspace Settings & API Key */}
-        <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 space-y-5 lg:col-span-5">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-base font-bold text-white">Workspace Defaults</h2>
-            <button
-              type="button"
-              onClick={async () => {
-                await unlockAudioContext();
-                playTestChime();
-              }}
-              className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] font-medium text-emerald-300 hover:bg-slate-800"
-            >
-              <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Test Alarm Chime
-            </button>
-          </div>
+      {/* Three Clean Tabs */}
+      <div
+        role="tablist"
+        aria-label="Settings sections"
+        className="inline-flex flex-wrap gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg-inset)] p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "workspace"}
+          onClick={() => setActiveTab("workspace")}
+          className={`min-h-10 rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors ${
+            activeTab === "workspace"
+              ? "bg-[var(--bg-surface)] text-[var(--primary-text)] shadow-sm"
+              : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+          }`}
+        >
+          Workspace &amp; Appearance
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "channels"}
+          onClick={() => setActiveTab("channels")}
+          className={`min-h-10 rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors ${
+            activeTab === "channels"
+              ? "bg-[var(--bg-surface)] text-[var(--primary-text)] shadow-sm"
+              : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+          }`}
+        >
+          Alert Channels
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "developer"}
+          onClick={() => setActiveTab("developer")}
+          className={`min-h-10 rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors ${
+            activeTab === "developer"
+              ? "bg-[var(--bg-surface)] text-[var(--primary-text)] shadow-sm"
+              : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+          }`}
+        >
+          Developer Access
+        </button>
+      </div>
 
-          <form onSubmit={(e) => void handleSaveWorkspace(e)} className="space-y-3 text-xs">
-            <div className="space-y-1">
-              <label htmlFor="ws-name" className="block font-medium text-slate-300">
-                Facility / Workspace Name
-              </label>
-              <input
-                id="ws-name"
-                required
-                value={wsName}
-                onChange={(e) => setWsName(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor="ws-operator" className="block font-medium text-slate-300">
-                Lead Safety Operator
-              </label>
-              <input
-                id="ws-operator"
-                required
-                value={wsOperator}
-                onChange={(e) => setWsOperator(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label htmlFor="ws-privacy" className="block font-medium text-slate-300">
-                  Default Privacy Mode
-                </label>
-                <select
-                  id="ws-privacy"
-                  value={wsPrivacy}
-                  onChange={(e) => setWsPrivacy(e.target.value as PrivacyRenderMode)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-slate-100"
-                >
-                  {PRIVACY_MODES.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label htmlFor="ws-threshold" className="block font-medium text-slate-300">
-                  Default Fall Threshold
-                </label>
-                <input
-                  id="ws-threshold"
-                  type="number"
-                  min={0.1}
-                  max={0.95}
-                  step={0.05}
-                  value={wsThreshold}
-                  onChange={(e) => setWsThreshold(Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2 pt-1">
-              <label className="inline-flex items-center gap-2 text-slate-200">
-                <input
-                  type="checkbox"
-                  checked={wsAudio}
-                  onChange={(e) => setWsAudio(e.target.checked)}
-                  className="accent-cyan-400"
-                />
-                Enable synthesized Web Audio fall alarm
-              </label>
-
-              <label className="inline-flex items-center gap-2 text-slate-200">
-                <input
-                  type="checkbox"
-                  checked={wsNotif}
-                  onChange={(e) => setWsNotif(e.target.checked)}
-                  className="accent-cyan-400"
-                />
-                Enable browser notifications when tab is backgrounded
-              </label>
-            </div>
-
-            <button
-              type="submit"
-              disabled={savingWs}
-              className="mt-2 inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
-            >
-              {savingWs ? "Saving..." : "Save Workspace Settings"}
-            </button>
-          </form>
-
-          {wsMessage && (
-            <div className="rounded-lg border border-cyan-500/40 bg-cyan-950/40 px-3 py-2 text-xs text-cyan-200">
-              {wsMessage}
-            </div>
-          )}
-
-          {/* Edge API Key */}
-          <div className="space-y-2 border-t border-slate-800 pt-4">
-            <div className="text-xs font-semibold text-slate-200">Edge API Key</div>
-            <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-emerald-300">
-              <span className="min-w-0 flex-1 truncate">
-                {workspace?.edge_api_key ?? "Loading..."}
-              </span>
+      {activeTab === "workspace" && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <section className="surface-card space-y-5 p-6 lg:col-span-7">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-base font-semibold text-[var(--ink)]">
+                Workspace Defaults
+              </h2>
               <button
                 type="button"
-                onClick={() => void handleCopyKey()}
-                className="inline-flex shrink-0 items-center gap-1 rounded bg-slate-800 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-700"
+                onClick={async () => {
+                  await unlockAudioContext();
+                  playTestChime();
+                }}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-3 py-1.5 text-xs font-medium text-[var(--primary-text)] hover:bg-[var(--bg-inset)]"
               >
-                {copiedKey ? (
-                  <Check className="h-3 w-3 text-emerald-400" aria-hidden="true" />
-                ) : (
-                  <Copy className="h-3 w-3" aria-hidden="true" />
-                )}
-                {copiedKey ? "Copied" : "Copy"}
+                <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Test Alert Sound
               </button>
             </div>
-            <button
-              type="button"
-              onClick={() => void handleRotateKey()}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/20"
-            >
-              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-              Rotate Edge API Key
-            </button>
-          </div>
-        </section>
 
-        {/* Right: Outbound Webhooks CRUD + Delivery Logs */}
-        <section className="space-y-5 lg:col-span-7">
-          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 space-y-4">
-            <div className="flex items-center justify-between">
+            <form onSubmit={(e) => void handleSaveWorkspace(e)} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label htmlFor="ws-name" className="block font-medium text-[var(--ink)]">
+                    Space / Facility Name
+                  </label>
+                  <input
+                    id="ws-name"
+                    required
+                    value={wsName}
+                    onChange={(e) => setWsName(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-3 py-2.5 text-[var(--ink)]"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="ws-operator" className="block font-medium text-[var(--ink)]">
+                    Lead Coordinator
+                  </label>
+                  <input
+                    id="ws-operator"
+                    required
+                    value={wsOperator}
+                    onChange={(e) => setWsOperator(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-3 py-2.5 text-[var(--ink)]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label htmlFor="ws-privacy" className="block font-medium text-[var(--ink)]">
+                    Default Privacy Shield
+                  </label>
+                  <select
+                    id="ws-privacy"
+                    value={wsPrivacy}
+                    onChange={(e) => setWsPrivacy(e.target.value as PrivacyRenderMode)}
+                    className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-3 py-2.5 text-[var(--ink)]"
+                  >
+                    {PRIVACY_MODES.map((m) => (
+                      <option key={m} value={m}>
+                        {humanPrivacyMode(m)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="ws-threshold" className="block font-medium text-[var(--ink)]">
+                    Default Alert Sensitivity ({humanSensitivityLabel(wsThreshold)})
+                  </label>
+                  <select
+                    id="ws-threshold"
+                    value={
+                      SENSITIVITY_OPTIONS.find((o) => Math.abs(o.value - wsThreshold) < 0.08)
+                        ?.value ?? 0.55
+                    }
+                    onChange={(e) => setWsThreshold(Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-3 py-2.5 text-[var(--ink)]"
+                  >
+                    {SENSITIVITY_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2.5 pt-1">
+                <label className="inline-flex items-center gap-2.5 text-[var(--ink)]">
+                  <input
+                    type="checkbox"
+                    checked={wsAudio}
+                    onChange={(e) => setWsAudio(e.target.checked)}
+                    className="accent-[var(--primary)]"
+                  />
+                  Play an audible alert chime when a fall is confirmed
+                </label>
+
+                <label className="inline-flex items-center gap-2.5 text-[var(--ink)]">
+                  <input
+                    type="checkbox"
+                    checked={wsNotif}
+                    onChange={(e) => setWsNotif(e.target.checked)}
+                    className="accent-[var(--primary)]"
+                  />
+                  Send desktop notifications when this tab is in the background
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingWs}
+                className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[var(--primary)] px-5 py-2.5 text-xs font-semibold text-[var(--primary-ink)] hover:bg-[var(--primary-hover)] disabled:opacity-50"
+              >
+                {savingWs ? "Saving..." : "Save Workspace Preferences"}
+              </button>
+            </form>
+
+            {wsMessage && (
+              <div className="rounded-xl border border-[var(--safe)] bg-[var(--safe-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--safe)]">
+                {wsMessage}
+              </div>
+            )}
+          </section>
+
+          <section className="surface-card space-y-5 p-6 lg:col-span-5">
+            <div className="space-y-1">
+              <h2 className="font-display text-base font-semibold text-[var(--ink)]">
+                Appearance &amp; Setup
+              </h2>
+              <p className="text-xs text-[var(--ink-muted)]">
+                Switch between Daylight Architectural Safety and Night-Shift Dark Mode for overnight
+                nurse stations.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setTheme("light")}
+                aria-pressed={theme === "light"}
+                className={`flex flex-col items-start gap-2 rounded-xl border p-4 text-left ${
+                  theme === "light"
+                    ? "border-[var(--primary)] bg-[var(--primary-soft)]"
+                    : "border-[var(--border)] bg-[var(--bg-ground)] hover:bg-[var(--bg-inset)]"
+                }`}
+              >
+                <Sun className="h-4 w-4 text-[var(--caution)]" aria-hidden="true" />
+                <div className="text-xs font-semibold text-[var(--ink)]">Daylight</div>
+                <div className="text-[11px] text-[var(--ink-muted)]">Warm alabaster surfaces</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setTheme("dark")}
+                aria-pressed={theme === "dark"}
+                className={`flex flex-col items-start gap-2 rounded-xl border p-4 text-left ${
+                  theme === "dark"
+                    ? "border-[var(--primary)] bg-[var(--primary-soft)]"
+                    : "border-[var(--border)] bg-[var(--bg-ground)] hover:bg-[var(--bg-inset)]"
+                }`}
+              >
+                <Moon className="h-4 w-4 text-[var(--primary-text)]" aria-hidden="true" />
+                <div className="text-xs font-semibold text-[var(--ink)]">Night-Shift Dark</div>
+                <div className="text-[11px] text-[var(--ink-muted)]">Low-glare overnight theme</div>
+              </button>
+            </div>
+
+            <div className="border-t border-[var(--border)] pt-4 space-y-2">
+              <div className="text-xs font-semibold text-[var(--ink)]">First-Run Guided Setup</div>
+              <p className="text-xs text-[var(--ink-muted)]">
+                Re-open the 3-step setup wizard to pick a space preset, privacy shield, and camera
+                source.
+              </p>
+              <button
+                type="button"
+                onClick={openOnboarding}
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-4 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-inset)]"
+              >
+                <Compass className="h-4 w-4 text-[var(--primary-text)]" aria-hidden="true" />
+                Run Setup Wizard
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {activeTab === "channels" && (
+        <div className="space-y-6">
+          <div className="surface-card space-y-5 p-6">
+            <div className="flex items-center justify-between gap-3">
               <div>
-                <h2 className="font-display text-base font-bold text-white">
-                  Outbound Alert Webhooks
+                <h2 className="font-display text-base font-semibold text-[var(--ink)]">
+                  Team Alert Channels
                 </h2>
-                <p className="text-xs text-slate-400">
-                  Public HTTPS/HTTP targets only. Loopback, RFC1918, and cloud metadata IPs are
-                  blocked by the SSRF guard.
+                <p className="text-xs text-[var(--ink-muted)]">
+                  Send instant fall and danger-zone notifications to Telegram, Slack, Discord, or
+                  any public HTTPS endpoint. Private network and local addresses are blocked
+                  automatically for security.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => void loadWebhooksAndLogs()}
-                aria-label="Refresh webhooks"
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-800 bg-slate-950 text-slate-300 hover:bg-slate-800"
+                aria-label="Refresh alert channels"
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] text-[var(--ink)] hover:bg-[var(--bg-inset)]"
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+                <RefreshCw
+                  className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
+                  aria-hidden="true"
+                />
               </button>
             </div>
 
             {webhookError && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-lg border border-rose-500/60 bg-rose-950/70 px-3.5 py-2.5 text-xs text-rose-200"
+                className="flex items-start gap-2 rounded-xl border border-[var(--alert)] bg-[var(--alert-soft)] px-4 py-3 text-xs font-medium text-[var(--alert-text)]"
               >
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{webhookError}</span>
               </div>
             )}
 
             {webhookSuccess && (
-              <div className="rounded-lg border border-emerald-500/50 bg-emerald-950/40 px-3.5 py-2.5 text-xs text-emerald-200">
+              <div className="rounded-xl border border-[var(--safe)] bg-[var(--safe-soft)] px-4 py-3 text-xs font-medium text-[var(--safe)]">
                 {webhookSuccess}
               </div>
             )}
 
-            <form onSubmit={(e) => void handleAddWebhook(e)} className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-12">
+            <form
+              onSubmit={(e) => void handleAddWebhook(e)}
+              className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-12"
+            >
               <div className="space-y-1 sm:col-span-4">
-                <label htmlFor="wh-name" className="block font-medium text-slate-300">
-                  Webhook Name
+                <label htmlFor="wh-name" className="block font-medium text-[var(--ink)]">
+                  Channel Name
                 </label>
                 <input
                   id="wh-name"
                   required
                   value={whName}
                   onChange={(e) => setWhName(e.target.value)}
-                  placeholder="Ward Nurse Discord"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
+                  placeholder="Care Team Telegram"
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-3 py-2.5 text-[var(--ink)]"
                 />
               </div>
 
               <div className="space-y-1 sm:col-span-3">
-                <label htmlFor="wh-provider" className="block font-medium text-slate-300">
+                <label htmlFor="wh-provider" className="block font-medium text-[var(--ink)]">
                   Provider
                 </label>
                 <select
                   id="wh-provider"
                   value={whProvider}
                   onChange={(e) => setWhProvider(e.target.value as WebhookProvider)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-slate-100"
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-3 py-2.5 text-[var(--ink)]"
                 >
                   {PROVIDERS.map((p) => (
                     <option key={p} value={p}>
-                      {p}
+                      {humanProviderName(p)}
                     </option>
                   ))}
                 </select>
               </div>
 
               <div className="space-y-1 sm:col-span-5">
-                <label htmlFor="wh-url" className="block font-medium text-slate-300">
-                  Target URL
+                <label htmlFor="wh-url" className="block font-medium text-[var(--ink)]">
+                  Destination URL
                 </label>
                 <input
                   id="wh-url"
@@ -436,14 +569,20 @@ export function SettingsPage() {
                   type="url"
                   value={whUrl}
                   onChange={(e) => setWhUrl(e.target.value)}
-                  placeholder="https://discord.com/api/webhooks/..."
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
+                  placeholder={PROVIDER_HINTS[whProvider].placeholder}
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-3 py-2.5 text-[var(--ink)]"
                 />
+              </div>
+
+              <div className="sm:col-span-12">
+                <p className="text-[11px] text-[var(--ink-muted)]">
+                  {PROVIDER_HINTS[whProvider].hint}
+                </p>
               </div>
 
               {whProvider === "TELEGRAM" && (
                 <div className="space-y-1 sm:col-span-6">
-                  <label htmlFor="wh-chatid" className="block font-medium text-slate-300">
+                  <label htmlFor="wh-chatid" className="block font-medium text-[var(--ink)]">
                     Telegram Chat ID
                   </label>
                   <input
@@ -451,7 +590,7 @@ export function SettingsPage() {
                     value={whChatId}
                     onChange={(e) => setWhChatId(e.target.value)}
                     placeholder="-1001234567890"
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-3 py-2.5 text-[var(--ink)]"
                   />
                 </div>
               )}
@@ -460,35 +599,35 @@ export function SettingsPage() {
                 <button
                   type="submit"
                   disabled={creatingWh}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 py-2 text-xs font-semibold text-[var(--primary-ink)] hover:bg-[var(--primary-hover)] disabled:opacity-50"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  {creatingWh ? "Validating..." : "Add Webhook"}
+                  {creatingWh ? "Checking URL..." : "Add Alert Channel"}
                 </button>
               </div>
             </form>
 
-            {/* Configured Webhooks List */}
-            <div className="space-y-2 border-t border-slate-800 pt-4">
+            {/* Configured Channels List */}
+            <div className="space-y-2.5 border-t border-[var(--border)] pt-4">
               {webhooks.length === 0 ? (
-                <p className="text-xs text-slate-400">
-                  No outbound webhooks configured yet. Add a Discord, Slack, Telegram, or generic
-                  endpoint above.
+                <p className="text-xs text-[var(--ink-muted)]">
+                  No alert channels added yet. Add Telegram, Slack, Discord, or a custom webhook
+                  above.
                 </p>
               ) : (
                 webhooks.map((wh) => (
                   <div
                     key={wh.webhook_id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-xs"
+                    className="inset-panel flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
                   >
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-center gap-2">
-                        <span className="font-semibold text-white">{wh.name}</span>
-                        <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">
-                          {wh.provider}
+                        <span className="font-semibold text-[var(--ink)]">{wh.name}</span>
+                        <span className="rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--primary-text)]">
+                          {humanProviderName(wh.provider)}
                         </span>
                       </div>
-                      <div className="truncate font-mono text-[11px] text-slate-400">
+                      <div className="truncate font-mono text-[11px] text-[var(--ink-muted)]">
                         {wh.target_url}
                       </div>
                     </div>
@@ -497,29 +636,29 @@ export function SettingsPage() {
                       <button
                         type="button"
                         onClick={() => void handleToggleWebhook(wh)}
-                        className={`min-h-8 rounded-md px-2.5 py-1 font-mono text-[10px] font-semibold ring-1 ${
+                        className={`min-h-9 rounded-lg px-3 py-1 text-[11px] font-semibold ${
                           wh.enabled
-                            ? "bg-emerald-500/15 text-emerald-300 ring-emerald-500/40"
-                            : "bg-slate-900 text-slate-400 ring-slate-700"
+                            ? "bg-[var(--safe-soft)] text-[var(--safe)]"
+                            : "bg-[var(--bg-surface)] text-[var(--ink-muted)] border border-[var(--border)]"
                         }`}
                       >
-                        {wh.enabled ? "ENABLED" : "PAUSED"}
+                        {wh.enabled ? "Active" : "Paused"}
                       </button>
 
                       <button
                         type="button"
                         onClick={() => void handleTestFire(wh)}
-                        className="inline-flex min-h-8 items-center gap-1 rounded-md bg-cyan-500/15 px-2.5 py-1 text-[11px] font-semibold text-cyan-200 ring-1 ring-cyan-500/40 hover:bg-cyan-500/25"
+                        className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-[var(--primary-soft)] px-3 py-1 text-[11px] font-semibold text-[var(--primary-text)] hover:opacity-90"
                       >
                         <Send className="h-3 w-3" aria-hidden="true" />
-                        Test Fire
+                        Test Alert
                       </button>
 
                       <button
                         type="button"
                         onClick={() => void handleDeleteWebhook(wh)}
-                        aria-label={`Delete webhook ${wh.name}`}
-                        className="flex h-8 w-8 items-center justify-center rounded-md border border-slate-800 text-rose-400 hover:bg-rose-950/60"
+                        aria-label={`Remove channel ${wh.name}`}
+                        className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--alert-text)] hover:bg-[var(--alert-soft)]"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -531,47 +670,49 @@ export function SettingsPage() {
           </div>
 
           {/* Delivery Logs */}
-          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Webhook Delivery Logs
+          <div className="surface-card space-y-3 p-6">
+            <h3 className="font-display text-sm font-semibold text-[var(--ink)]">
+              Recent Alert Deliveries
             </h3>
             {logs.length === 0 ? (
-              <p className="text-xs text-slate-400">
-                No webhook deliveries recorded yet. Trigger Test Fire or Simulate Alert to inspect
-                delivery status.
+              <p className="text-xs text-[var(--ink-muted)]">
+                No alert deliveries recorded yet. Click Test Alert on a channel or Run Alert Drill
+                to inspect delivery status.
               </p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-800 font-mono text-[10px] uppercase text-slate-400">
+                  <thead className="border-b border-[var(--border)] text-[11px] font-semibold text-[var(--ink-muted)]">
                     <tr>
-                      <th className="py-2 pr-3">Status</th>
-                      <th className="py-2 pr-3">Webhook</th>
+                      <th className="py-2 pr-3">Result</th>
+                      <th className="py-2 pr-3">Channel</th>
                       <th className="py-2 pr-3">HTTP</th>
-                      <th className="py-2 pr-3">Response Preview</th>
+                      <th className="py-2 pr-3">Details</th>
                       <th className="py-2">Time</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/70 font-mono text-[11px]">
+                  <tbody className="divide-y divide-[var(--border)] font-mono text-[11px] tabular-nums">
                     {logs.map((log) => (
                       <tr key={log.log_id}>
-                        <td className="py-2 pr-3">
+                        <td className="py-2.5 pr-3 font-sans">
                           <span
-                            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                               log.success
-                                ? "bg-emerald-500/15 text-emerald-300"
-                                : "bg-rose-500/15 text-rose-300"
+                                ? "bg-[var(--safe-soft)] text-[var(--safe)]"
+                                : "bg-[var(--alert-soft)] text-[var(--alert-text)]"
                             }`}
                           >
-                            {log.success ? "OK" : "FAIL"}
+                            {log.success ? "Delivered" : "Failed"}
                           </span>
                         </td>
-                        <td className="py-2 pr-3 text-slate-200">{log.webhook_id}</td>
-                        <td className="py-2 pr-3 text-slate-300">{log.status_code ?? "-"}</td>
-                        <td className="max-w-xs truncate py-2 pr-3 text-slate-400">
+                        <td className="py-2.5 pr-3 text-[var(--ink)]">{log.webhook_id}</td>
+                        <td className="py-2.5 pr-3 text-[var(--ink-muted)]">
+                          {log.status_code ?? "-"}
+                        </td>
+                        <td className="max-w-xs truncate py-2.5 pr-3 text-[var(--ink-muted)]">
                           {log.response_preview}
                         </td>
-                        <td className="py-2 text-slate-400">
+                        <td className="py-2.5 text-[var(--ink-muted)]">
                           {new Date(log.created_at).toLocaleTimeString()}
                         </td>
                       </tr>
@@ -581,8 +722,63 @@ export function SettingsPage() {
               </div>
             )}
           </div>
-        </section>
-      </div>
+        </div>
+      )}
+
+      {activeTab === "developer" && (
+        <div className="surface-card max-w-2xl space-y-5 p-6">
+          <div className="space-y-1">
+            <h2 className="font-display text-base font-semibold text-[var(--ink)]">
+              Edge Device API Key
+            </h2>
+            <p className="text-xs text-[var(--ink-muted)]">
+              Authenticate headless mini-PCs, Raspberry Pi gateways, or external VMS scripts posting
+              17-joint posture windows to <code className="font-mono">/api/v1/infer-window</code>.
+            </p>
+          </div>
+
+          <div className="inset-panel flex items-center gap-2 px-3.5 py-2.5 font-mono text-xs text-[var(--primary-text)]">
+            <span className="min-w-0 flex-1 truncate">
+              {workspace?.edge_api_key ?? "Loading..."}
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleCopyKey()}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink)] hover:bg-[var(--bg-inset)]"
+            >
+              {copiedKey ? (
+                <Check className="h-3 w-3 text-[var(--safe)]" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3 w-3" aria-hidden="true" />
+              )}
+              {copiedKey ? "Copied" : "Copy"}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void handleRotateKey()}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--caution)] bg-[var(--caution-soft)] px-4 py-2 text-xs font-semibold text-[var(--caution)] hover:opacity-90"
+            >
+              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+              Rotate Edge API Key
+            </button>
+            <a
+              href="/docs"
+              className="inline-flex min-h-10 items-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-4 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-inset)]"
+            >
+              Open Swagger API Docs
+            </a>
+          </div>
+
+          {wsMessage && (
+            <div className="rounded-xl border border-[var(--safe)] bg-[var(--safe-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--safe)]">
+              {wsMessage}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

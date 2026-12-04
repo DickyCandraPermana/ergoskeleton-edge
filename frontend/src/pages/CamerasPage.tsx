@@ -14,6 +14,12 @@ import {
 } from "lucide-react";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { createCamera, deleteCamera, fetchCameras, updateCamera } from "../lib/api";
+import {
+  humanCameraStatus,
+  humanPrivacyMode,
+  humanSensitivityLabel,
+  humanSourceType,
+} from "../lib/labels";
 import type {
   CameraCreatePayload,
   CameraNode,
@@ -43,7 +49,6 @@ export function CamerasPage() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Add / Edit Camera modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCam, setEditingCam] = useState<CameraNode | null>(null);
   const [formName, setFormName] = useState("");
@@ -54,7 +59,6 @@ export function CamerasPage() {
   const [formCooldown, setFormCooldown] = useState(15);
   const [submitting, setSubmitting] = useState(false);
 
-  // Edge Node Integration Drawer
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -164,7 +168,8 @@ export function CamerasPage() {
     }
   };
 
-  const origin = typeof window !== "undefined" ? window.location.origin : "https://ergoskeleton.thearinazs.my.id";
+  const origin =
+    typeof window !== "undefined" ? window.location.origin : "https://ergoskeleton.thearinazs.my.id";
   const edgeApiKey = workspace?.edge_api_key ?? "ergo_live_...";
 
   const curlSnippet = `curl -X POST "${origin}/api/v1/infer-window" \\
@@ -187,12 +192,14 @@ resp = httpx.post(
 print(resp.json())`;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-white">CCTV Camera Wall</h1>
-          <p className="text-xs text-slate-400">
-            Manage monitored zones, privacy shields, fall thresholds, and on-premise edge nodes.
+        <div className="space-y-1">
+          <h1 className="font-display text-2xl font-bold text-[var(--ink)]">
+            Rooms &amp; Cameras
+          </h1>
+          <p className="text-sm text-[var(--ink-muted)]">
+            Manage monitored rooms, privacy shields, alert sensitivity, and connected devices.
           </p>
         </div>
 
@@ -200,7 +207,7 @@ print(resp.json())`;
           <button
             type="button"
             onClick={() => void loadCameras()}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] hover:bg-[var(--bg-inset)]"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
             Refresh
@@ -209,83 +216,85 @@ print(resp.json())`;
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-slate-800"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--primary-text)] hover:bg-[var(--bg-inset)]"
           >
             <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
-            Edge Node SDK
+            Hardware &amp; Developer API
           </button>
 
           <button
             type="button"
             onClick={openAddModal}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-cyan-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 py-2 text-xs font-semibold text-[var(--primary-ink)] hover:bg-[var(--primary-hover)]"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-            Add Camera Node
+            Add Room / Camera
           </button>
         </div>
       </div>
 
       {errorMsg && (
-        <div className="rounded-xl border border-rose-700 bg-rose-950/60 px-4 py-3 text-xs text-rose-200">
-          Failed to load or update cameras: {errorMsg}
+        <div
+          role="alert"
+          className="rounded-[14px] border border-[var(--alert)] bg-[var(--alert-soft)] px-4 py-3 text-xs font-medium text-[var(--alert-text)]"
+        >
+          Could not load or save rooms: {errorMsg}
         </div>
       )}
 
       {loading ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="h-56 animate-pulse rounded-xl border border-slate-800 bg-slate-900/50 p-5"
-            />
+            <div key={i} className="surface-card h-52 animate-pulse p-5" />
           ))}
         </div>
       ) : cameras.length === 0 ? (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-10 text-center space-y-3">
-          <Video className="mx-auto h-8 w-8 text-slate-500" aria-hidden="true" />
-          <div className="text-sm font-semibold text-white">No CCTV camera nodes configured</div>
-          <p className="text-xs text-slate-400">
-            Register a webcam, video upload zone, or edge node to start privacy-first fall detection.
+        <div className="surface-card space-y-3 p-10 text-center">
+          <Video className="mx-auto h-8 w-8 text-[var(--ink-muted)]" aria-hidden="true" />
+          <div className="font-display text-base font-semibold text-[var(--ink)]">
+            No rooms added yet
+          </div>
+          <p className="text-xs text-[var(--ink-muted)]">
+            Add your first room or camera feed to start private fall and posture monitoring.
           </p>
           <button
             type="button"
             onClick={openAddModal}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 py-2 text-xs font-semibold text-[var(--primary-ink)] hover:bg-[var(--primary-hover)]"
           >
-            <Plus className="h-4 w-4" aria-hidden="true" /> Add Camera Node
+            <Plus className="h-4 w-4" aria-hidden="true" /> Add Room / Camera
           </button>
         </div>
       ) : (
-        /* 2x2 CCTV Wall Grid */
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {cameras.map((cam) => {
             const statusStyle =
               cam.status === "ONLINE"
-                ? "bg-emerald-500/15 text-emerald-300 ring-emerald-500/40"
+                ? "bg-[var(--safe-soft)] text-[var(--safe)]"
                 : cam.status === "STANDBY"
-                  ? "bg-amber-500/15 text-amber-200 ring-amber-500/40"
-                  : "bg-slate-800 text-slate-300 ring-slate-700";
+                  ? "bg-[var(--caution-soft)] text-[var(--caution)]"
+                  : "bg-[var(--bg-inset)] text-[var(--ink-muted)]";
 
             return (
               <article
                 key={cam.camera_id}
-                className="flex flex-col justify-between rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-4"
+                className="surface-card flex flex-col justify-between space-y-4 p-5"
               >
-                <div className="space-y-3">
+                <div className="space-y-3.5">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <div className="flex items-center gap-2">
-                        <h2 className="font-display text-base font-bold text-white">{cam.name}</h2>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="font-display text-lg font-semibold text-[var(--ink)]">
+                          {cam.name}
+                        </h2>
                         <span
-                          className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold ring-1 ${statusStyle}`}
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusStyle}`}
                         >
-                          {cam.status}
+                          {humanCameraStatus(cam.status)}
                         </span>
                       </div>
-                      <p className="mt-0.5 text-xs text-slate-400">
-                        {cam.location || "Unassigned Location"} ·{" "}
-                        <span className="font-mono text-slate-300">{cam.camera_id}</span>
+                      <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
+                        {cam.location || "General area"}
                       </p>
                     </div>
 
@@ -294,68 +303,80 @@ print(resp.json())`;
                         type="button"
                         onClick={() => openEditModal(cam)}
                         aria-label={`Edit ${cam.name}`}
-                        className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-800 bg-slate-950 text-slate-300 hover:bg-slate-800 hover:text-white"
+                        className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg-ground)] text-[var(--ink-muted)] hover:bg-[var(--bg-inset)] hover:text-[var(--ink)]"
                       >
                         <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
                         onClick={() => void handleDelete(cam)}
-                        aria-label={`Delete ${cam.name}`}
-                        className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-800 bg-slate-950 text-rose-400 hover:bg-rose-950/60 hover:text-rose-200"
+                        aria-label={`Remove ${cam.name}`}
+                        className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg-ground)] text-[var(--alert-text)] hover:bg-[var(--alert-soft)]"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
 
-                  {/* Mini Wireframe Wall Tile */}
-                  <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950 px-3.5 py-3 font-mono text-[11px]">
-                    <div className="space-y-1">
-                      <div className="text-slate-400">
-                        SOURCE: <span className="text-slate-100">{cam.source_type}</span>
+                  <div className="inset-panel grid grid-cols-2 gap-3 px-4 py-3 text-xs tabular-nums">
+                    <div className="space-y-1.5">
+                      <div className="text-[var(--ink-muted)]">
+                        Source:{" "}
+                        <span className="font-semibold text-[var(--ink)]">
+                          {humanSourceType(cam.source_type)}
+                        </span>
                       </div>
-                      <div className="text-slate-400">
-                        SHIELD: <span className="text-cyan-300">{cam.privacy_mode}</span>
+                      <div className="text-[var(--ink-muted)]">
+                        Shield:{" "}
+                        <span className="font-semibold text-[var(--primary-text)]">
+                          {humanPrivacyMode(cam.privacy_mode)}
+                        </span>
                       </div>
-                      <div className="text-slate-400">
-                        ROI ZONE:{" "}
-                        <span className="text-amber-300">
+                      <div className="text-[var(--ink-muted)]">
+                        Danger Zone:{" "}
+                        <span className="font-semibold text-[var(--ink)]">
                           {cam.roi_polygon && cam.roi_polygon.length >= 3
-                            ? `${cam.roi_polygon.length} vertices`
-                            : "Full Frame"}
+                            ? `${cam.roi_polygon.length} corners set`
+                            : "Full room"}
                         </span>
                       </div>
                     </div>
 
-                    <div className="text-right tabular-nums space-y-1">
-                      <div className="text-slate-400">
-                        THRESHOLD:{" "}
-                        <span className="text-white">{Math.round(cam.fall_threshold * 100)}%</span>
+                    <div className="space-y-1.5 text-right">
+                      <div className="text-[var(--ink-muted)]">
+                        Sensitivity:{" "}
+                        <span className="font-semibold text-[var(--ink)]">
+                          {humanSensitivityLabel(cam.fall_threshold)} (
+                          {Math.round(cam.fall_threshold * 100)}%)
+                        </span>
                       </div>
-                      <div className="text-slate-400">
-                        COOLDOWN: <span className="text-white">{cam.cooldown_sec}s</span>
+                      <div className="text-[var(--ink-muted)]">
+                        Alert Gap:{" "}
+                        <span className="font-semibold text-[var(--ink)]">{cam.cooldown_sec}s</span>
                       </div>
-                      <div className="text-slate-400">
-                        WINDOWS: <span className="text-emerald-400">{cam.total_inferences}</span>
+                      <div className="text-[var(--ink-muted)]">
+                        Checks:{" "}
+                        <span className="font-semibold text-[var(--safe)]">
+                          {cam.total_inferences}
+                        </span>
                       </div>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <span className="font-mono text-[10px] text-slate-400">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <span className="text-xs text-[var(--ink-muted)]">
                     {cam.last_seen_at
-                      ? `Last seen: ${new Date(cam.last_seen_at).toLocaleString()}`
-                      : "Awaiting first inference"}
+                      ? `Updated ${new Date(cam.last_seen_at).toLocaleString()}`
+                      : "Ready to connect"}
                   </span>
                   <button
                     type="button"
                     onClick={() => navigate(`/app?camera=${encodeURIComponent(cam.camera_id)}`)}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 ring-1 ring-cyan-500/40 hover:bg-cyan-500/25"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 py-2 text-xs font-semibold text-[var(--primary-ink)] hover:bg-[var(--primary-hover)]"
                   >
                     <Activity className="h-3.5 w-3.5" aria-hidden="true" />
-                    Launch Live Monitor
+                    Watch Live
                   </button>
                 </div>
               </article>
@@ -364,27 +385,28 @@ print(resp.json())`;
         </div>
       )}
 
-      {/* Add / Edit Camera Modal */}
+      {/* Add / Edit Room Modal */}
       {modalOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="camera-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
         >
           <form
             onSubmit={(e) => void handleSaveModal(e)}
-            className="w-full max-w-md space-y-4 rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl"
+            className="w-full max-w-md space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-6 text-[var(--ink)]"
+            style={{ boxShadow: "var(--shadow-modal)" }}
           >
             <div className="flex items-center justify-between">
-              <h2 id="camera-modal-title" className="font-display text-base font-bold text-white">
-                {editingCam ? `Edit ${editingCam.name}` : "Add CCTV Camera Node"}
+              <h2 id="camera-modal-title" className="font-display text-lg font-bold text-[var(--ink)]">
+                {editingCam ? `Edit ${editingCam.name}` : "Add Room / Camera"}
               </h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
                 aria-label="Close modal"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--bg-inset)] hover:text-[var(--ink)]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -392,64 +414,64 @@ print(resp.json())`;
 
             <div className="space-y-3 text-xs">
               <div className="space-y-1">
-                <label htmlFor="cam-name" className="block font-medium text-slate-300">
-                  Camera Name
+                <label htmlFor="cam-name" className="block font-medium text-[var(--ink)]">
+                  Room Name
                 </label>
                 <input
                   id="cam-name"
                   required
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
-                  placeholder="Loading Dock CCTV-04"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
+                  placeholder="Living Room or East Wing Hall"
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-3 py-2.5 text-[var(--ink)]"
                 />
               </div>
 
               <div className="space-y-1">
-                <label htmlFor="cam-location" className="block font-medium text-slate-300">
-                  Location / Zone
+                <label htmlFor="cam-location" className="block font-medium text-[var(--ink)]">
+                  Location / Floor
                 </label>
                 <input
                   id="cam-location"
                   value={formLocation}
                   onChange={(e) => setFormLocation(e.target.value)}
-                  placeholder="North Corridor / Bay B"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
+                  placeholder="Ground Floor / Care Wing B"
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-3 py-2.5 text-[var(--ink)]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label htmlFor="cam-source" className="block font-medium text-slate-300">
-                    Source Type
+                  <label htmlFor="cam-source" className="block font-medium text-[var(--ink)]">
+                    Feed Source
                   </label>
                   <select
                     id="cam-source"
                     value={formSource}
                     onChange={(e) => setFormSource(e.target.value as CameraSourceType)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-2.5 py-2.5 text-[var(--ink)]"
                   >
                     {SOURCE_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>
-                        {opt}
+                        {humanSourceType(opt)}
                       </option>
                     ))}
                   </select>
                 </div>
 
                 <div className="space-y-1">
-                  <label htmlFor="cam-privacy" className="block font-medium text-slate-300">
-                    Privacy Mode
+                  <label htmlFor="cam-privacy" className="block font-medium text-[var(--ink)]">
+                    Privacy Shield
                   </label>
                   <select
                     id="cam-privacy"
                     value={formPrivacy}
                     onChange={(e) => setFormPrivacy(e.target.value as PrivacyRenderMode)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-2.5 py-2.5 text-[var(--ink)]"
                   >
                     {PRIVACY_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>
-                        {opt}
+                        {humanPrivacyMode(opt)}
                       </option>
                     ))}
                   </select>
@@ -458,8 +480,8 @@ print(resp.json())`;
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label htmlFor="cam-threshold" className="block font-medium text-slate-300">
-                    Fall Threshold ({Math.round(formThreshold * 100)}%)
+                  <label htmlFor="cam-threshold" className="block font-medium text-[var(--ink)]">
+                    Sensitivity ({Math.round(formThreshold * 100)}%)
                   </label>
                   <input
                     id="cam-threshold"
@@ -469,12 +491,12 @@ print(resp.json())`;
                     step={0.05}
                     value={formThreshold}
                     onChange={(e) => setFormThreshold(Number(e.target.value))}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-3 py-2.5 text-[var(--ink)]"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label htmlFor="cam-cooldown" className="block font-medium text-slate-300">
+                  <label htmlFor="cam-cooldown" className="block font-medium text-[var(--ink)]">
                     Alert Cooldown (sec)
                   </label>
                   <input
@@ -484,7 +506,7 @@ print(resp.json())`;
                     max={3600}
                     value={formCooldown}
                     onChange={(e) => setFormCooldown(Number(e.target.value))}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-3 py-2.5 text-[var(--ink)]"
                   />
                 </div>
               </div>
@@ -494,65 +516,63 @@ print(resp.json())`;
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="min-h-10 rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+                className="min-h-10 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-medium text-[var(--ink)] hover:bg-[var(--bg-inset)]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="min-h-10 rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
+                className="min-h-10 rounded-xl bg-[var(--primary)] px-4 py-2 text-xs font-semibold text-[var(--primary-ink)] hover:bg-[var(--primary-hover)] disabled:opacity-50"
               >
-                {submitting ? "Saving..." : editingCam ? "Save Changes" : "Create Camera Node"}
+                {submitting ? "Saving..." : editingCam ? "Save Changes" : "Add Room"}
               </button>
             </div>
           </form>
         </div>
       )}
 
-      {/* Edge Node Integration Drawer */}
+      {/* Hardware & Developer API Drawer */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/55 backdrop-blur-sm">
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="edge-drawer-title"
-            className="flex h-full w-full max-w-lg flex-col justify-between overflow-y-auto border-l border-slate-800 bg-slate-950 p-6"
+            className="flex h-full w-full max-w-lg flex-col justify-between overflow-y-auto border-l border-[var(--border)] bg-[var(--bg-surface)] p-6 text-[var(--ink)]"
           >
             <div className="space-y-5">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <h2 id="edge-drawer-title" className="font-display text-lg font-bold text-white">
-                  Edge Node Integration
+              <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
+                <h2 id="edge-drawer-title" className="font-display text-lg font-bold text-[var(--ink)]">
+                  Hardware &amp; Developer API
                 </h2>
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(false)}
                   aria-label="Close drawer"
-                  className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-900 hover:text-white"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--bg-inset)] hover:text-[var(--ink)]"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
 
-              <p className="text-xs leading-relaxed text-slate-300">
-                Connect headless Jetson, Raspberry Pi, or on-prem VMS workers directly to{" "}
-                <code className="font-mono text-cyan-300">/api/v1/infer-window</code> using
-                torso-normalized 17x3 skeleton arrays. Zero raw video leaves the edge node.
+              <p className="text-xs leading-relaxed text-[var(--ink-muted)]">
+                Connect dedicated edge mini-PCs, Jetson boards, or local camera gateways directly to{" "}
+                <code className="font-mono text-[var(--primary-text)]">/api/v1/infer-window</code>{" "}
+                using anonymous 17x3 posture windows. No raw video leaves the device.
               </p>
 
               <div className="space-y-1.5">
-                <div className="text-[11px] font-semibold uppercase text-slate-400">
-                  Workspace Edge API Key
-                </div>
-                <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 font-mono text-xs text-emerald-300">
+                <div className="text-xs font-semibold text-[var(--ink)]">Workspace Edge API Key</div>
+                <div className="inset-panel flex items-center justify-between gap-2 px-3 py-2 font-mono text-xs text-[var(--primary-text)]">
                   <span className="truncate">{edgeApiKey}</span>
                   <button
                     type="button"
                     onClick={() => void handleCopy("key", edgeApiKey)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded bg-slate-800 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-700"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink)] hover:bg-[var(--bg-inset)]"
                   >
                     {copiedId === "key" ? (
-                      <Check className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+                      <Check className="h-3 w-3 text-[var(--safe)]" aria-hidden="true" />
                     ) : (
                       <Copy className="h-3 w-3" aria-hidden="true" />
                     )}
@@ -563,38 +583,36 @@ print(resp.json())`;
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase text-slate-400">
-                    cURL Example
-                  </span>
+                  <span className="text-xs font-semibold text-[var(--ink)]">cURL Example</span>
                   <button
                     type="button"
                     onClick={() => void handleCopy("curl", curlSnippet)}
-                    className="inline-flex items-center gap-1 text-[11px] text-cyan-300 hover:text-cyan-200"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[var(--primary-text)] hover:underline"
                   >
                     <Copy className="h-3 w-3" aria-hidden="true" />
                     {copiedId === "curl" ? "Copied" : "Copy"}
                   </button>
                 </div>
-                <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-900 p-3 font-mono text-[11px] text-slate-200">
+                <pre className="overflow-x-auto rounded-xl border border-[#1E2724] bg-[#0B0F0E] p-3.5 font-mono text-[11px] text-[#F2F0EB]">
                   {curlSnippet}
                 </pre>
               </div>
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase text-slate-400">
+                  <span className="text-xs font-semibold text-[var(--ink)]">
                     Python Edge Client
                   </span>
                   <button
                     type="button"
                     onClick={() => void handleCopy("py", pythonSnippet)}
-                    className="inline-flex items-center gap-1 text-[11px] text-cyan-300 hover:text-cyan-200"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[var(--primary-text)] hover:underline"
                   >
                     <Copy className="h-3 w-3" aria-hidden="true" />
                     {copiedId === "py" ? "Copied" : "Copy"}
                   </button>
                 </div>
-                <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-900 p-3 font-mono text-[11px] text-slate-200">
+                <pre className="overflow-x-auto rounded-xl border border-[#1E2724] bg-[#0B0F0E] p-3.5 font-mono text-[11px] text-[#F2F0EB]">
                   {pythonSnippet}
                 </pre>
               </div>

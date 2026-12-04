@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { humanActivityState } from "../lib/labels";
 import { BONE_EDGES_17, type NormalizedBBox } from "../lib/poseEngine";
 import type { PrivacyRenderMode } from "../types/ergoskeleton";
 
@@ -9,8 +10,8 @@ interface Props {
   mirrored: boolean;
   cameraName: string;
   fps: number;
-  payloadBytes: number;
-  delegate: "GPU" | "CPU" | null;
+  payloadBytes?: number;
+  delegate?: "GPU" | "CPU" | null;
   imageLandmarks17: [number, number][] | null;
   replayPts17: number[][] | null;
   bbox: NormalizedBBox | null;
@@ -26,9 +27,9 @@ interface Props {
 }
 
 function jointColor(s: number, alert: boolean): string {
-  if (alert || s >= 0.65) return "#f43f5e";
-  if (s >= 0.38) return "#f59e0b";
-  return "#10b981";
+  if (alert || s >= 0.65) return "#E5483A";
+  if (s >= 0.38) return "#D97706";
+  return "#22A07B";
 }
 
 function formatClock(d: Date): string {
@@ -69,11 +70,11 @@ export function CctvViewport(props: Props) {
             }
             ctx.drawImage(p.videoEl, 0, 0, w, h);
             ctx.restore();
-            ctx.fillStyle = "rgba(2, 6, 23, 0.18)";
+            ctx.fillStyle = "rgba(11, 15, 14, 0.16)";
             ctx.fillRect(0, 0, w, h);
           } else if (p.privacyMode === "PRIVACY_SILHOUETTE" && videoReady && p.videoEl) {
             ctx.save();
-            ctx.filter = "blur(24px) brightness(0.28) contrast(1.15)";
+            ctx.filter = "blur(24px) brightness(0.32) contrast(1.1)";
             if (p.mirrored) {
               ctx.translate(w, 0);
               ctx.scale(-1, 1);
@@ -81,13 +82,13 @@ export function CctvViewport(props: Props) {
             ctx.drawImage(p.videoEl, 0, 0, w, h);
             ctx.restore();
             ctx.filter = "none";
-            ctx.fillStyle = "rgba(2, 6, 23, 0.48)";
+            ctx.fillStyle = "rgba(11, 15, 14, 0.45)";
             ctx.fillRect(0, 0, w, h);
           } else {
-            // PRIVACY_WIREFRAME: zero video pixels ever drawn
-            ctx.fillStyle = "#020617";
+            // Skeleton Only (PRIVACY_WIREFRAME): zero video pixels ever drawn
+            ctx.fillStyle = "#0B0F0E";
             ctx.fillRect(0, 0, w, h);
-            ctx.strokeStyle = "rgba(30, 41, 59, 0.55)";
+            ctx.strokeStyle = "rgba(36, 46, 43, 0.65)";
             ctx.lineWidth = 1;
             const stepX = 80;
             const stepY = 75;
@@ -105,7 +106,7 @@ export function CctvViewport(props: Props) {
             }
           }
 
-          // 2. ROI Danger Zone Polygon
+          // 2. Danger Zone Polygon
           if (p.roiPolygon.length > 0) {
             ctx.save();
             ctx.beginPath();
@@ -118,11 +119,11 @@ export function CctvViewport(props: Props) {
             if (p.roiPolygon.length >= 3) {
               ctx.closePath();
               ctx.fillStyle = p.roiBreach
-                ? "rgba(244, 63, 94, 0.25)"
-                : "rgba(245, 158, 11, 0.14)";
+                ? "rgba(229, 72, 58, 0.24)"
+                : "rgba(217, 119, 6, 0.14)";
               ctx.fill();
             }
-            ctx.strokeStyle = p.roiBreach ? "#f43f5e" : "#f59e0b";
+            ctx.strokeStyle = p.roiBreach ? "#E5483A" : "#D97706";
             ctx.lineWidth = p.roiBreach ? 2.5 : 1.75;
             ctx.setLineDash(p.roiBreach ? [] : [6, 4]);
             ctx.stroke();
@@ -132,13 +133,13 @@ export function CctvViewport(props: Props) {
               p.roiPolygon.forEach(([nx, ny], idx) => {
                 ctx.beginPath();
                 ctx.arc(nx * w, ny * h, 5, 0, Math.PI * 2);
-                ctx.fillStyle = "#fbbf24";
+                ctx.fillStyle = "#F59E0B";
                 ctx.fill();
-                ctx.strokeStyle = "#020617";
+                ctx.strokeStyle = "#0B0F0E";
                 ctx.lineWidth = 1.5;
                 ctx.stroke();
-                ctx.fillStyle = "#fef3c7";
-                ctx.font = "10px 'JetBrains Mono', monospace";
+                ctx.fillStyle = "#FEF3C7";
+                ctx.font = "11px 'JetBrains Mono', monospace";
                 ctx.fillText(String(idx + 1), nx * w + 7, ny * h - 5);
               });
             }
@@ -148,16 +149,16 @@ export function CctvViewport(props: Props) {
                 (p.roiPolygon.reduce((acc, pt) => acc + pt[0], 0) / p.roiPolygon.length) * w;
               const cy =
                 (p.roiPolygon.reduce((acc, pt) => acc + pt[1], 0) / p.roiPolygon.length) * h;
-              ctx.font = "bold 11px 'JetBrains Mono', monospace";
+              ctx.font = "600 11px 'Figtree', sans-serif";
               ctx.textAlign = "center";
-              ctx.fillStyle = p.roiBreach ? "#fda4af" : "#fcd34d";
-              ctx.fillText(p.roiBreach ? "ROI ZONE BREACH" : "ROI DANGER ZONE", cx, cy);
+              ctx.fillStyle = p.roiBreach ? "#FCA5A5" : "#FDE68A";
+              ctx.fillText(p.roiBreach ? "Danger zone alert" : "Danger zone", cx, cy);
               ctx.textAlign = "left";
             }
             ctx.restore();
           }
 
-          // 3. Resolve 2D landmarks (either MediaPipe image landmarks or projected URFD 3D replay)
+          // 3. Resolve 2D landmarks
           let landmarks2D: [number, number][] | null = p.imageLandmarks17;
           let activeBBox = p.bbox;
 
@@ -194,28 +195,28 @@ export function CctvViewport(props: Props) {
               const bw = (activeBBox.maxX - activeBBox.minX) * w;
               const bh = (activeBBox.maxY - activeBBox.minY) * h;
 
-              ctx.strokeStyle = alertActive ? "#f43f5e" : "#22d3ee";
+              ctx.strokeStyle = alertActive ? "#E5483A" : "#22A07B";
               ctx.lineWidth = alertActive ? 2.5 : 1.5;
               ctx.strokeRect(bx, by, bw, bh);
 
-              const tagText = `PERSON #1 · RULA ${p.rulaScore} · ${p.predictedClass}`;
-              ctx.font = "bold 11px 'JetBrains Mono', monospace";
-              const tagW = Math.min(w - bx - 4, ctx.measureText(tagText).width + 14);
-              const labelY = by > 24 ? by - 20 : by + 2;
-              ctx.fillStyle = alertActive ? "rgba(225, 29, 72, 0.92)" : "rgba(8, 51, 68, 0.88)";
-              ctx.fillRect(bx, labelY, tagW, 18);
-              ctx.fillStyle = "#f8fafc";
-              ctx.fillText(tagText, bx + 6, labelY + 13);
+              const activityText = humanActivityState(p.predictedClass, p.postFallAlert);
+              const tagText = `Person 1 · ${activityText} · Posture ${p.rulaScore}/7`;
+              ctx.font = "600 11px 'Figtree', sans-serif";
+              const tagW = Math.min(w - bx - 4, ctx.measureText(tagText).width + 16);
+              const labelY = by > 24 ? by - 22 : by + 2;
+              ctx.fillStyle = alertActive ? "rgba(200, 40, 28, 0.94)" : "rgba(13, 74, 58, 0.92)";
+              ctx.fillRect(bx, labelY, tagW, 20);
+              ctx.fillStyle = "#F6F4EF";
+              ctx.fillText(tagText, bx + 8, labelY + 14);
             }
 
-            // Silhouette halo under wireframe when in PRIVACY_SILHOUETTE
             if (p.privacyMode === "PRIVACY_SILHOUETTE") {
               ctx.lineCap = "round";
               BONE_EDGES_17.forEach(([u, v]) => {
                 const a = landmarks2D![u];
                 const b = landmarks2D![v];
                 if (!a || !b) return;
-                ctx.strokeStyle = "rgba(15, 23, 42, 0.85)";
+                ctx.strokeStyle = "rgba(11, 15, 14, 0.88)";
                 ctx.lineWidth = 18;
                 ctx.beginPath();
                 ctx.moveTo(a[0] * w, a[1] * h);
@@ -224,7 +225,6 @@ export function CctvViewport(props: Props) {
               });
             }
 
-            // Draw skeleton bones
             ctx.lineCap = "round";
             BONE_EDGES_17.forEach(([u, v]) => {
               const a = landmarks2D![u];
@@ -239,7 +239,6 @@ export function CctvViewport(props: Props) {
               ctx.stroke();
             });
 
-            // Draw joints
             landmarks2D.forEach(([nx, ny], idx) => {
               const s = p.strain[idx] ?? 0;
               ctx.beginPath();
@@ -247,53 +246,50 @@ export function CctvViewport(props: Props) {
               ctx.fillStyle = jointColor(s, alertActive);
               ctx.fill();
               ctx.lineWidth = 1.5;
-              ctx.strokeStyle = "#f8fafc";
+              ctx.strokeStyle = "#F6F4EF";
               ctx.stroke();
             });
           } else if (p.statusMessage) {
-            ctx.fillStyle = "#94a3b8";
-            ctx.font = "13px 'JetBrains Mono', monospace";
+            ctx.fillStyle = "#9BA6A1";
+            ctx.font = "13px 'Figtree', sans-serif";
             ctx.textAlign = "center";
             ctx.fillText(p.statusMessage, w / 2, h / 2);
             ctx.textAlign = "left";
           }
 
-          // 5. CCTV HUD Header & Footer Strips
-          ctx.fillStyle = "rgba(2, 6, 23, 0.72)";
+          // 5. Calm Architectural HUD Bar
+          ctx.fillStyle = "rgba(11, 15, 14, 0.78)";
           ctx.fillRect(0, 0, w, 34);
 
-          // Live shield status dot
           ctx.beginPath();
           ctx.arc(16, 17, 4.5, 0, Math.PI * 2);
-          ctx.fillStyle = alertActive ? "#f43f5e" : "#10b981";
+          ctx.fillStyle = alertActive ? "#E5483A" : "#22A07B";
           ctx.fill();
 
-          ctx.fillStyle = "#f1f5f9";
-          ctx.font = "bold 11px 'JetBrains Mono', monospace";
-          ctx.fillText(`REC · PRIVACY SHIELD  |  ${p.cameraName}`, 28, 21);
+          ctx.fillStyle = "#F2F0EB";
+          ctx.font = "600 11px 'Figtree', sans-serif";
+          ctx.fillText(`Privacy Shield Active  |  ${p.cameraName}`, 28, 21);
 
-          const rightHud = `${formatClock(new Date())}  |  ${p.fps} FPS  |  ${(p.payloadBytes / 1024).toFixed(1)} KB${
-            p.delegate ? `  |  WASM:${p.delegate}` : ""
-          }`;
+          const rightHud = `${formatClock(new Date())}  |  ${p.fps} FPS  |  On-device only`;
           ctx.textAlign = "right";
-          ctx.fillStyle = "#67e8f9";
+          ctx.fillStyle = "#9BA6A1";
           ctx.font = "11px 'JetBrains Mono', monospace";
           ctx.fillText(rightHud, w - 12, 21);
           ctx.textAlign = "left";
 
           if (p.privacyMode === "OPERATOR_LIVE" || p.roiEditMode) {
-            ctx.fillStyle = "rgba(2, 6, 23, 0.78)";
+            ctx.fillStyle = "rgba(11, 15, 14, 0.82)";
             ctx.fillRect(0, h - 28, w, 28);
-            ctx.font = "11px 'JetBrains Mono', monospace";
+            ctx.font = "11px 'Figtree', sans-serif";
             if (p.privacyMode === "OPERATOR_LIVE") {
-              ctx.fillStyle = "#34d399";
-              ctx.fillText("LOCAL PREVIEW ONLY · 0B RAW VIDEO TRANSMITTED", 12, h - 10);
+              ctx.fillStyle = "#56CFA9";
+              ctx.fillText("Local preview only · 0 bytes sent", 12, h - 10);
             }
             if (p.roiEditMode) {
               ctx.textAlign = "right";
-              ctx.fillStyle = "#fcd34d";
+              ctx.fillStyle = "#FDE68A";
               ctx.fillText(
-                `ROI EDIT MODE: CLICK TO ADD VERTEX (${p.roiPolygon.length} pts)`,
+                `Click anywhere on canvas to outline danger zone (${p.roiPolygon.length} points)`,
                 w - 12,
                 h - 10
               );
@@ -319,13 +315,13 @@ export function CctvViewport(props: Props) {
   };
 
   return (
-    <div className="relative overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
+    <div className="relative overflow-hidden rounded-[14px] border border-[#1E2724] bg-[#0B0F0E]">
       <canvas
         ref={canvasRef}
         width={800}
         height={450}
         onClick={handleCanvasClick}
-        aria-label={`CCTV privacy viewport for ${props.cameraName}`}
+        aria-label={`Safety privacy viewport for ${props.cameraName}`}
         className={`block aspect-video w-full ${
           props.roiEditMode ? "cursor-crosshair" : "cursor-default"
         }`}

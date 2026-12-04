@@ -1,8 +1,10 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
+import { ThemeProvider } from "./context/ThemeContext";
 import { WorkspaceProvider } from "./context/WorkspaceContext";
 import { LandingPage } from "./pages/LandingPage";
+import { NotFoundPage } from "./pages/NotFoundPage";
 
 const LiveMonitorPage = lazy(() =>
   import("./pages/LiveMonitorPage").then((m) => ({ default: m.LiveMonitorPage }))
@@ -22,31 +24,33 @@ const SettingsPage = lazy(() =>
 
 function RouteFallback() {
   return (
-    <div className="flex min-h-[240px] items-center justify-center rounded-xl border border-slate-800 bg-slate-900/40 font-mono text-xs text-slate-400">
-      Loading console view...
+    <div className="surface-card flex min-h-[260px] items-center justify-center p-6 text-sm font-medium text-[var(--ink-muted)]">
+      Loading safety view...
     </div>
   );
 }
 
 export function App() {
   return (
-    <BrowserRouter>
-      <WorkspaceProvider>
-        <Suspense fallback={<RouteFallback />}>
-          <Routes>
-            <Route path="/" element={<LandingPage />} />
-            <Route path="/app" element={<AppShell />}>
-              <Route index element={<LiveMonitorPage />} />
-              <Route path="cameras" element={<CamerasPage />} />
-              <Route path="incidents" element={<IncidentsPage />} />
-              <Route path="analytics" element={<AnalyticsPage />} />
-              <Route path="settings" element={<SettingsPage />} />
-            </Route>
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </Suspense>
-      </WorkspaceProvider>
-    </BrowserRouter>
+    <ThemeProvider>
+      <BrowserRouter>
+        <WorkspaceProvider>
+          <Suspense fallback={<RouteFallback />}>
+            <Routes>
+              <Route path="/" element={<LandingPage />} />
+              <Route path="/app" element={<AppShell />}>
+                <Route index element={<LiveMonitorPage />} />
+                <Route path="cameras" element={<CamerasPage />} />
+                <Route path="incidents" element={<IncidentsPage />} />
+                <Route path="analytics" element={<AnalyticsPage />} />
+                <Route path="settings" element={<SettingsPage />} />
+              </Route>
+              <Route path="*" element={<NotFoundPage />} />
+            </Routes>
+          </Suspense>
+        </WorkspaceProvider>
+      </BrowserRouter>
+    </ThemeProvider>
   );
 }
 

@@ -1,9 +1,11 @@
-# ErgoSkeleton — Privacy-First AI CCTV & 3D Pose Edge SaaS
+# Siluet — Privacy-First Fall Detection & Posture Safety
 
-> **AI CCTV Fall Detection & Ergonomic Safety Without Recording a Single Pixel.**
+> *Powered by ErgoSkeleton 3D Engine*
+> **Catch falls in seconds. Never record a face.**
 > Real-time **MediaPipe BlazePose WASM** in browser RAM + **Lightweight ST-GCN (ONNX Runtime CPU)** + **3D Biomechanical Twin (RULA/REBA & One-Euro Filter)** + **Zero Raw Video Persistence**.
 
 - **Live Production Console:** [https://ergoskeleton.thearinazs.my.id](https://ergoskeleton.thearinazs.my.id)
+- **Live Safety Monitor:** [https://ergoskeleton.thearinazs.my.id/app](https://ergoskeleton.thearinazs.my.id/app)
 - **Interactive API Docs (OpenAPI):** [https://ergoskeleton.thearinazs.my.id/docs](https://ergoskeleton.thearinazs.my.id/docs)
 
 ---
@@ -12,36 +14,42 @@
 
 ```mermaid
 flowchart LR
-    SRC["4 Live Inputs: Webcam / Video Upload / Screen-RTSP / URFD Stream"] --> MP["MediaPipe BlazePose WASM (Browser RAM, 0 Bytes Video Persisted)"]
+    SRC["4 Live Inputs: Webcam / Video File / Screen-CCTV Tab / Sample Clips"] --> MP["MediaPipe BlazePose WASM (Browser RAM, 0 Bytes Video Persisted)"]
     MP -->|"17-Joint 3D Window (~2.4 KB JSON)"| KIN["edge_core/kinematics.py (One-Euro Filter + RULA/REBA + Occlusion Guard)"]
     KIN --> ONNX["Lightweight ST-GCN (ONNX Runtime CPU, 1.06 ms)"]
     ONNX --> API["FastAPI SaaS Service (backend/main.py + SQLite WAL)"]
-    API --> UI["3D Wireframe Twin, Incident Wall & SSRF-Safe Webhooks"]
+    API --> UI["Siluet Console: 3D Wireframe Twin, Incident Triage & SSRF-Safe Webhooks"]
 ```
 
-- **Zero Raw Image Persistence:** Video frames are decoded strictly in browser memory via WebAssembly (`@mediapipe/tasks-vision@0.10.18` with automatic GPU → CPU delegate fallback). Only anonymized 17-joint 3D coordinates leave the client.
-- **Compliance-Ready by Design:** Built for GDPR / UU PDP privacy constraints in elderly care, hospital wards, warehouses, and industrial K3 environments.
+- **Zero Raw Image Persistence:** Video frames are decoded strictly in volatile browser memory via WebAssembly (`@mediapipe/tasks-vision@0.10.18` with automatic GPU to CPU delegate fallback). Only anonymized 17-joint 3D posture coordinates leave the client.
+- **Compliance-Ready by Design:** Built for GDPR and UU PDP data minimization requirements in senior care homes, hospital wards, warehouses, and industrial K3 environments.
+- **Product & Design Specs:** See [`PRODUCT.md`](PRODUCT.md), [`DESIGN.md`](DESIGN.md), and [`docs/BRAND_SYSTEM.md`](docs/BRAND_SYSTEM.md).
 
 ---
 
-## Key Capabilities
+## End-User Daylight & Night-Shift SaaS Console
 
-### 4 Real CCTV Input Modes (`/app`)
-1. **Live Webcam CCTV** — `getUserMedia` with multi-camera `enumerateDevices` selector, resolution/mirror controls, and live MediaPipe WASM pose extraction.
-2. **CCTV Video Upload** — Client-side MP4 / WebM / MOV dropzone with play, pause, loop, and monotonic-timestamp WASM inference.
-3. **Screen / RTSP Tab Capture** — `getDisplayMedia` capture to monitor any browser-based IP camera, NVR, or RTSP web player without server-side video ingestion.
-4. **URFD Holdout Edge Stream** — Deterministic playback of 8 unseen URFD benchmark clips (`fall-16..19` and `adl-21..24`) with scrubber and real-time ST-GCN gating.
+Siluet pairs an editorial landing page (`/`) with an operator-friendly monitoring console (`/app`):
 
-### 3 Real-Time Privacy Render Modes
-- **`PRIVACY_WIREFRAME`** — Maximum privacy: raw video is hidden completely; operators see only the 3D-projected skeleton, ROI danger polygon, and telemetry HUD.
-- **`PRIVACY_SILHOUETTE`** — Anonymized privacy-shield mask with skeletal overlay and posture risk badges.
-- **`OPERATOR_LIVE`** — Full operator camera feed with bounding box, joint vectors, and interactive ROI danger zone overlay.
+- **Daylight Architectural Safety (Default) & Night-Shift Dark Mode:** Warm alabaster (`#F6F4EF`) and deep forest pine (`#0D4A3A`) daytime palette for bright clinics and offices, plus a one-click **Night-Shift** (`#0C100F`) theme persisted in `localStorage` (`siluet_theme`) for low-light nurse stations.
+- **3-Step Guided Onboarding Wizard:** First-time visitors choose their environment (Home & Senior Care, Ward & Clinic, or Warehouse & K3) and preferred privacy shield before entering `/app`.
+
+### 4 Real Camera & Video Inputs (`/app`)
+1. **Webcam (`WEBCAM`)** — Connect any built-in or USB camera via `getUserMedia` with multi-camera `enumerateDevices` selection, resolution/mirror controls, and live MediaPipe WASM pose extraction.
+2. **Video File (`VIDEO_FILE`)** — Drop in local MP4, WebM, or MOV recordings for client-side playback, looping, and monotonic-timestamp WASM inference without uploading the file.
+3. **Screen / CCTV Tab (`SCREEN_CAPTURE`)** — Capture an open browser tab, VMS web player, or RTSP stream viewer via `getDisplayMedia` without server-side video ingestion.
+4. **Sample Clips (`URFD_BENCHMARK`)** — Stream 8 unseen benchmark clips (such as *Hallway Slip*, *Forward Trip*, *Normal Walk*, and *Sit in Chair*) with a compact scrubber and real-time ST-GCN confirmation.
+
+### 3 Real-Time Privacy Shields
+1. **Skeleton Only (`PRIVACY_WIREFRAME`)** — Maximum privacy: raw video is completely hidden; staff see only the 3D-projected skeleton, Danger Zone overlay, and telemetry HUD.
+2. **Privacy Blur (`PRIVACY_SILHOUETTE`)** — Anonymized silhouette privacy shield with skeletal overlay and posture risk indicators.
+3. **Local Video (`OPERATOR_LIVE`)** — Displays the local camera preview inside the operator's browser while still sending zero video frames to the server.
 
 ### Operations, Incidents & Alerts
-- **Multi-Camera Wall (`/app/cameras`):** Manage camera nodes, ROI polygons, per-camera fall thresholds, cooldowns, and edge API integration snippets.
-- **Incident Triage (`/app/incidents`):** Automatic fall & ROI breach logging with 3D skeleton snapshot inspection, `OPEN` / `ACKNOWLEDGED` / `RESOLVED` workflow, incident simulation, and CSV export.
-- **Analytics & K3 Reports (`/app/analytics`):** Live fleet KPIs, bandwidth saved vs raw video streaming, saved ergonomic session grades, print-ready reports, and ONNX audit scorecard.
-- **SSRF-Protected Webhooks (`/app/settings`):** Dispatch alerts to Discord, Slack, Telegram, or generic HTTPS endpoints with strict private/loopback/metadata IP blocking and delivery logs.
+- **Multi-Room Cameras (`/app/cameras`):** Configure monitored rooms, default privacy shields, sensitivity thresholds, cooldowns, interactive Danger Zone polygons, and Edge Device API integration snippets.
+- **Safety Alerts & 3D Posture Replay (`/app/incidents`):** Automatic fall and danger-zone breach logging with `Needs Review` / `Acknowledged` / `Resolved` triage workflow, 3D wireframe posture replay modal, header **Run Alert Drill**, and CSV export.
+- **Analytics & K3 Reports (`/app/analytics`):** Dual-tab workspace featuring **Safety & Posture Reports** (fleet KPIs, bandwidth saved vs raw video streaming, saved posture session reports, print-ready output) and **Technical & Model Audit** (ONNX vs kinematic benchmark scorecard).
+- **Alert Channels & Developer Access (`/app/settings`):** Workspace defaults, Night-Shift appearance toggle, SSRF-protected webhooks for Discord, Slack, Telegram, or custom HTTPS endpoints (blocking loopback, RFC 1918 private networks, link-local, and metadata IPs), delivery logs, and Edge API key rotation.
 
 ---
 
@@ -61,13 +69,13 @@ flowchart LR
 | --- | --- | --- |
 | **Core & Audit** | `GET /api/v1/health` | Service health, privacy mode, ONNX audit verdict |
 | | `GET /api/v1/audit` | Full ONNX vs kinematic benchmark metrics |
-| | `GET /api/v1/samples`, `GET /api/v1/samples/{clip_id}` | List & stream unseen URFD holdout skeleton clips |
+| | `GET /api/v1/samples`, `GET /api/v1/samples/{clip_id}` | List & stream unseen holdout skeleton clips |
 | | `POST /api/v1/infer-window` | Run One-Euro + RULA/REBA + ST-GCN ONNX inference, camera heartbeat & incident auto-logging |
-| **Cameras** | `GET/POST /api/v1/cameras`, `PATCH/DELETE /api/v1/cameras/{id}` | Manage CCTV nodes, privacy mode, thresholds, and ROI polygons |
+| **Cameras** | `GET/POST /api/v1/cameras`, `PATCH/DELETE /api/v1/cameras/{id}` | Manage room nodes, privacy shields, thresholds, and Danger Zone polygons |
 | | `POST /api/v1/cameras/{id}/heartbeat` | Update edge node online status |
 | **Incidents** | `GET/POST /api/v1/incidents`, `GET/PATCH/DELETE /api/v1/incidents/{id}` | List, triage, annotate, and inspect 3D skeleton snapshots |
 | | `GET /api/v1/incidents/export.csv` | Export incident log as `text/csv` |
-| | `POST /api/v1/incidents/simulate` | Trigger realistic URFD fall incident + webhook dispatch |
+| | `POST /api/v1/incidents/simulate` | Trigger realistic fall alert drill + webhook dispatch |
 | **Webhooks** | `GET/POST /api/v1/webhooks`, `PATCH/DELETE /api/v1/webhooks/{id}` | Configure Discord / Slack / Telegram / Generic alerts (SSRF-guarded) |
 | | `POST /api/v1/webhooks/{id}/test`, `GET /api/v1/webhooks/logs` | Test webhook delivery and inspect logs |
 | **Sessions & Analytics** | `GET /api/v1/sessions`, `POST /api/v1/sessions/report` | List & persist K3 ergonomic posture assessment reports |
@@ -76,13 +84,13 @@ flowchart LR
 
 ---
 
-## CI/CD & Production Deployment Architecture
+## CI/CD & Production Deployment
 
 Push or PR targeting `main` triggers [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml):
 
 1. **`backend-tests`** — Python 3.12, installs `requirements-prod.txt` + `pytest`, runs `pytest -v`.
 2. **`frontend-build`** — Node 22 + pnpm 10, runs `pnpm install --frozen-lockfile` and `pnpm run build` in `frontend/`.
-3. **`docker-build-check`** — Validates multi-stage `Dockerfile` (`node:22-alpine` → `python:3.12-slim`) builds cleanly.
+3. **`docker-build-check`** — Validates multi-stage [`Dockerfile`](Dockerfile) (`node:22-alpine` -> `python:3.12-slim`) builds cleanly.
 4. **`deploy-vps`** *(on `push` to `main`)* — Connects via Ed25519 SSH deploy key (`VPS_SSH_KEY`), pulls `main` in `/opt/ergoskeleton-edge`, ensures `data/runtime` exists, rebuilds & restarts via `sudo docker compose up -d --build`, and verifies both local (`127.0.0.1:8102/api/v1/health`) and HTTPS (`https://ergoskeleton.thearinazs.my.id/api/v1/health`) endpoints.
 
 Container runtime details:

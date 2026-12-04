@@ -7,6 +7,7 @@ import {
   fetchAudit,
   fetchSessions,
 } from "../lib/api";
+import { humanPostureMode } from "../lib/labels";
 import type {
   AnalyticsOverview,
   AuditReport,
@@ -14,14 +15,16 @@ import type {
   SessionSummaryItem,
 } from "../types/ergoskeleton";
 
+type AnalyticsTab = "reports" | "audit";
+
 export function AnalyticsPage() {
+  const [activeTab, setActiveTab] = useState<AnalyticsTab>("reports");
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
   const [sessions, setSessions] = useState<SessionSummaryItem[]>([]);
   const [audit, setAudit] = useState<AuditReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Generate K3 / Safety Report modal
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [workMode, setWorkMode] = useState<"RULA_DESK" | "REBA_FULLBODY">("REBA_FULLBODY");
   const [durationSec, setDurationSec] = useState(180);
@@ -91,11 +94,12 @@ export function AnalyticsPage() {
   return (
     <div className="space-y-6">
       <div className="no-print flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-white">Analytics &amp; K3 Reports</h1>
-          <p className="text-xs text-slate-400">
-            Facility safety metrics, bandwidth savings, saved K3 ergonomic sessions, and audited
-            ST-GCN benchmarks.
+        <div className="space-y-1">
+          <h1 className="font-display text-2xl font-bold text-[var(--ink)]">
+            Reports &amp; Insights
+          </h1>
+          <p className="text-sm text-[var(--ink-muted)]">
+            Safety activity summaries, printable posture assessments, and technical model verification.
           </p>
         </div>
 
@@ -103,7 +107,7 @@ export function AnalyticsPage() {
           <button
             type="button"
             onClick={() => void loadData()}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] hover:bg-[var(--bg-inset)]"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
             Refresh
@@ -112,10 +116,10 @@ export function AnalyticsPage() {
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-inset)]"
           >
             <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-            Print / PDF View
+            Print / Save PDF
           </button>
 
           <button
@@ -124,151 +128,212 @@ export function AnalyticsPage() {
               setGeneratedReport(null);
               setReportModalOpen(true);
             }}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-cyan-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 py-2 text-xs font-semibold text-[var(--primary-ink)] hover:bg-[var(--primary-hover)]"
           >
             <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-            Generate K3 Report
+            Create Safety Report
           </button>
         </div>
       </div>
 
+      {/* Two Clean Tabs */}
+      <div
+        role="tablist"
+        aria-label="Analytics report sections"
+        className="no-print inline-flex flex-wrap gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg-inset)] p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "reports"}
+          onClick={() => setActiveTab("reports")}
+          className={`min-h-10 rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors ${
+            activeTab === "reports"
+              ? "bg-[var(--bg-surface)] text-[var(--primary-text)] shadow-sm"
+              : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+          }`}
+        >
+          Safety &amp; Posture Reports
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "audit"}
+          onClick={() => setActiveTab("audit")}
+          className={`min-h-10 rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors ${
+            activeTab === "audit"
+              ? "bg-[var(--bg-surface)] text-[var(--primary-text)] shadow-sm"
+              : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+          }`}
+        >
+          Technical &amp; Model Audit
+        </button>
+      </div>
+
       {errorMsg && (
-        <div className="no-print rounded-xl border border-rose-700 bg-rose-950/60 px-4 py-3 text-xs text-rose-200">
+        <div
+          role="alert"
+          className="no-print rounded-[14px] border border-[var(--alert)] bg-[var(--alert-soft)] px-4 py-3 text-xs font-medium text-[var(--alert-text)]"
+        >
           {errorMsg}
         </div>
       )}
 
-      {/* Live KPI Cards */}
-      <section aria-label="Facility overview metrics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="print-surface rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-          <div className="font-mono text-[11px] text-slate-400">CAMERA NODES ONLINE</div>
-          <div className="mt-1 font-display text-2xl font-bold text-emerald-400 tabular-nums">
-            {overview ? `${overview.cameras_online} / ${overview.cameras_total}` : "..."}
-          </div>
-          <div className="mt-1 text-xs text-slate-400">
-            Privacy mode: {overview?.privacy_mode ?? "ZERO_IMAGE_PERSISTENCE"}
-          </div>
-        </div>
-
-        <div className="print-surface rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-          <div className="font-mono text-[11px] text-slate-400">OPEN INCIDENTS</div>
-          <div className="mt-1 font-display text-2xl font-bold text-rose-400 tabular-nums">
-            {overview ? overview.incidents_open : "..."}
-          </div>
-          <div className="mt-1 text-xs text-slate-400 tabular-nums">
-            {overview
-              ? `${overview.incidents_total} total · ${overview.incidents_resolved} resolved`
-              : "Loading incident counts"}
-          </div>
-        </div>
-
-        <div className="print-surface rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-          <div className="font-mono text-[11px] text-slate-400">K3 SESSIONS / MEAN RULA</div>
-          <div className="mt-1 font-display text-2xl font-bold text-amber-300 tabular-nums">
-            {overview ? `${overview.sessions_count} · ${overview.mean_rula.toFixed(1)}` : "..."}
-          </div>
-          <div className="mt-1 text-xs text-slate-400">Scale 1 (Low) to 7 (Critical)</div>
-        </div>
-
-        <div className="print-surface rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-          <div className="font-mono text-[11px] text-slate-400">VIDEO BANDWIDTH SAVED</div>
-          <div className="mt-1 font-display text-2xl font-bold text-cyan-400 tabular-nums">
-            {overview ? `${overview.estimated_video_bandwidth_saved_mb.toFixed(1)} MB` : "..."}
-          </div>
-          <div className="mt-1 text-xs text-slate-400 tabular-nums">
-            {overview
-              ? `Avg ONNX latency: ${overview.avg_onnx_latency_ms.toFixed(2)} ms`
-              : "Loading telemetry"}
-          </div>
-        </div>
-      </section>
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Saved K3 Sessions Table */}
-        <section className="print-surface rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-3 lg:col-span-7">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Saved K3 &amp; Ergonomic Sessions
-            </h2>
-            <span className="font-mono text-[11px] text-slate-400">{sessions.length} records</span>
-          </div>
-
-          {loading ? (
-            <div className="h-44 animate-pulse rounded-lg bg-slate-950/60" />
-          ) : sessions.length === 0 ? (
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-8 text-center space-y-2">
-              <div className="text-sm font-medium text-white">No saved K3 sessions yet</div>
-              <p className="text-xs text-slate-400">
-                Click Generate K3 Report to record a workstation ergonomics assessment.
-              </p>
+      {activeTab === "reports" ? (
+        <div className="space-y-6">
+          <section
+            aria-label="Facility overview metrics"
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+          >
+            <div className="surface-card print-surface p-5">
+              <div className="text-xs font-medium text-[var(--ink-muted)]">Rooms Monitoring</div>
+              <div className="mt-1 font-display text-2xl font-bold text-[var(--safe)] tabular-nums">
+                {overview ? `${overview.cameras_online} of ${overview.cameras_total}` : "..."}
+              </div>
+              <div className="mt-1 text-xs text-[var(--ink-muted)]">0 bytes of raw video saved</div>
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-800 font-mono text-[10px] uppercase text-slate-400">
-                  <tr>
-                    <th className="py-2 pr-3">Session ID</th>
-                    <th className="py-2 pr-3">Mode</th>
-                    <th className="py-2 pr-3">Mean RULA</th>
-                    <th className="py-2 pr-3">Neck / Trunk</th>
-                    <th className="py-2 pr-3">Falls</th>
-                    <th className="py-2">Recorded</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/70 font-mono text-[11px] tabular-nums">
-                  {sessions.map((s) => (
-                    <tr key={s.session_id}>
-                      <td className="py-2.5 pr-3 font-semibold text-cyan-300">{s.session_id}</td>
-                      <td className="py-2.5 pr-3 text-slate-200">{s.workstation_mode}</td>
-                      <td className="py-2.5 pr-3 text-amber-300">{s.mean_rula.toFixed(1)}</td>
-                      <td className="py-2.5 pr-3 text-slate-300">
-                        {s.mean_neck_deg.toFixed(1)}° / {s.mean_trunk_deg.toFixed(1)}°
-                      </td>
-                      <td className="py-2.5 pr-3 text-rose-300">{s.fall_count}</td>
-                      <td className="py-2.5 text-slate-400">
-                        {new Date(s.created_at).toLocaleDateString()}
-                      </td>
+
+            <div className="surface-card print-surface p-5">
+              <div className="text-xs font-medium text-[var(--ink-muted)]">Alerts Needing Review</div>
+              <div className="mt-1 font-display text-2xl font-bold text-[var(--alert-text)] tabular-nums">
+                {overview ? overview.incidents_open : "..."}
+              </div>
+              <div className="mt-1 text-xs text-[var(--ink-muted)] tabular-nums">
+                {overview
+                  ? `${overview.incidents_total} logged · ${overview.incidents_resolved} resolved`
+                  : "Loading alert summary"}
+              </div>
+            </div>
+
+            <div className="surface-card print-surface p-5">
+              <div className="text-xs font-medium text-[var(--ink-muted)]">
+                Saved Posture Checks
+              </div>
+              <div className="mt-1 font-display text-2xl font-bold text-[var(--caution)] tabular-nums">
+                {overview ? `${overview.sessions_count} · ${overview.mean_rula.toFixed(1)}` : "..."}
+              </div>
+              <div className="mt-1 text-xs text-[var(--ink-muted)]">
+                Average posture score (1 safe to 7 high risk)
+              </div>
+            </div>
+
+            <div className="surface-card print-surface p-5">
+              <div className="text-xs font-medium text-[var(--ink-muted)]">
+                Video Kept Off Network
+              </div>
+              <div className="mt-1 font-display text-2xl font-bold text-[var(--primary-text)] tabular-nums">
+                {overview ? `${overview.estimated_video_bandwidth_saved_mb.toFixed(1)} MB` : "..."}
+              </div>
+              <div className="mt-1 text-xs text-[var(--ink-muted)] tabular-nums">
+                {overview
+                  ? `Average check speed: ${overview.avg_onnx_latency_ms.toFixed(1)} ms`
+                  : "Loading telemetry"}
+              </div>
+            </div>
+          </section>
+
+          <section className="surface-card print-surface space-y-4 p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-base font-semibold text-[var(--ink)]">
+                Saved Safety &amp; Posture Sessions
+              </h2>
+              <span className="text-xs text-[var(--ink-muted)] tabular-nums">
+                {sessions.length} records
+              </span>
+            </div>
+
+            {loading ? (
+              <div className="inset-panel h-44 animate-pulse" />
+            ) : sessions.length === 0 ? (
+              <div className="inset-panel space-y-2 p-8 text-center">
+                <div className="font-display text-sm font-semibold text-[var(--ink)]">
+                  No posture reports saved yet
+                </div>
+                <p className="text-xs text-[var(--ink-muted)]">
+                  Click Create Safety Report to evaluate a shift or workstation posture check.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-[var(--border)] text-[11px] font-semibold text-[var(--ink-muted)]">
+                    <tr>
+                      <th className="py-2.5 pr-4">Report ID</th>
+                      <th className="py-2.5 pr-4">Assessment Mode</th>
+                      <th className="py-2.5 pr-4">Posture Score</th>
+                      <th className="py-2.5 pr-4">Neck / Back Tilt</th>
+                      <th className="py-2.5 pr-4">Falls</th>
+                      <th className="py-2.5">Date</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-
-        {/* Preserved Audit Summary Card */}
-        <div className="lg:col-span-5">
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border)] tabular-nums">
+                    {sessions.map((s) => (
+                      <tr key={s.session_id}>
+                        <td className="py-3 pr-4 font-mono font-medium text-[var(--primary-text)]">
+                          {s.session_id}
+                        </td>
+                        <td className="py-3 pr-4 text-[var(--ink)]">
+                          {humanPostureMode(
+                            s.workstation_mode === "RULA_DESK" ? "RULA_DESK" : "REBA_FULLBODY",
+                            s.workstation_mode === "RULA_DESK"
+                          )}
+                        </td>
+                        <td className="py-3 pr-4 font-mono font-semibold text-[var(--caution)]">
+                          {s.mean_rula.toFixed(1)} / 7
+                        </td>
+                        <td className="py-3 pr-4 font-mono text-[var(--ink)]">
+                          {s.mean_neck_deg.toFixed(1)}° / {s.mean_trunk_deg.toFixed(1)}°
+                        </td>
+                        <td className="py-3 pr-4 font-mono font-semibold text-[var(--alert-text)]">
+                          {s.fall_count}
+                        </td>
+                        <td className="py-3 text-[var(--ink-muted)]">
+                          {new Date(s.created_at).toLocaleDateString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      ) : (
+        <div className="space-y-4">
           {audit ? (
             <AuditSummaryCard audit={audit} />
           ) : (
-            <div className="h-64 animate-pulse rounded-xl border border-slate-800 bg-slate-900/50" />
+            <div className="surface-card h-64 animate-pulse" />
           )}
         </div>
-      </div>
+      )}
 
-      {/* Generate K3 Report Modal */}
+      {/* Create Safety Report Modal */}
       {reportModalOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="k3-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
         >
-          <div className="w-full max-w-lg space-y-4 rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
-            <div className="flex items-start justify-between">
+          <div
+            className="w-full max-w-lg space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-6 text-[var(--ink)]"
+            style={{ boxShadow: "var(--shadow-modal)" }}
+          >
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 id="k3-modal-title" className="font-display text-base font-bold text-white">
-                  Generate K3 / Ergonomic Safety Report
+                <h2 id="k3-modal-title" className="font-display text-lg font-bold text-[var(--ink)]">
+                  Create Safety &amp; Posture Report
                 </h2>
-                <p className="text-xs text-slate-400">
-                  Evaluates session posture metrics and persists an official K3 audit record.
+                <p className="text-xs text-[var(--ink-muted)]">
+                  Summarizes posture angles and generates actionable safety recommendations.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setReportModalOpen(false)}
-                aria-label="Close K3 report modal"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white"
+                aria-label="Close report modal"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--bg-inset)] hover:text-[var(--ink)]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -276,19 +341,27 @@ export function AnalyticsPage() {
 
             {generatedReport ? (
               <div className="space-y-4">
-                <div className="rounded-lg border border-slate-800 bg-slate-950 p-3 text-xs">
-                  <div className="font-mono text-cyan-300">{generatedReport.session_id}</div>
-                  <div className="mt-1 text-slate-300">
-                    Mode: {generatedReport.workstation_mode} · Grade:{" "}
-                    <strong className="text-amber-300">{generatedReport.overall_grade}</strong>
+                <div className="inset-panel p-3.5 text-xs">
+                  <div className="font-mono text-[var(--primary-text)]">
+                    {generatedReport.session_id}
+                  </div>
+                  <div className="mt-1 text-[var(--ink)]">
+                    Mode:{" "}
+                    {humanPostureMode(
+                      generatedReport.workstation_mode === "RULA_DESK"
+                        ? "RULA_DESK"
+                        : "REBA_FULLBODY",
+                      generatedReport.workstation_mode === "RULA_DESK"
+                    )}{" "}
+                    · Grade:{" "}
+                    <strong className="text-[var(--caution)]">
+                      {generatedReport.overall_grade}
+                    </strong>
                   </div>
                 </div>
-                <ul className="space-y-2 text-xs text-slate-200">
+                <ul className="space-y-2 text-xs text-[var(--ink)]">
                   {generatedReport.recommendations.map((rec, idx) => (
-                    <li
-                      key={idx}
-                      className="rounded-lg border border-slate-800 bg-slate-950/80 p-3"
-                    >
+                    <li key={idx} className="inset-panel p-3">
                       {rec}
                     </li>
                   ))}
@@ -297,7 +370,7 @@ export function AnalyticsPage() {
                   <button
                     type="button"
                     onClick={() => window.print()}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-inset)]"
                   >
                     <Printer className="h-3.5 w-3.5" aria-hidden="true" />
                     Print Report
@@ -305,9 +378,9 @@ export function AnalyticsPage() {
                   <button
                     type="button"
                     onClick={() => setReportModalOpen(false)}
-                    className="min-h-9 rounded-lg bg-cyan-500 px-4 py-1.5 text-xs font-semibold text-slate-950"
+                    className="min-h-10 rounded-xl bg-[var(--primary)] px-4 py-2 text-xs font-semibold text-[var(--primary-ink)]"
                   >
-                    Close
+                    Done
                   </button>
                 </div>
               </div>
@@ -315,22 +388,22 @@ export function AnalyticsPage() {
               <form onSubmit={(e) => void handleGenerateReport(e)} className="space-y-3 text-xs">
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label htmlFor="k3-mode" className="block font-medium text-slate-300">
-                      Workstation Mode
+                    <label htmlFor="k3-mode" className="block font-medium text-[var(--ink)]">
+                      Assessment Mode
                     </label>
                     <select
                       id="k3-mode"
                       value={workMode}
                       onChange={(e) => setWorkMode(e.target.value as "RULA_DESK" | "REBA_FULLBODY")}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-slate-100"
+                      className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-2.5 py-2 text-[var(--ink)]"
                     >
-                      <option value="REBA_FULLBODY">REBA_FULLBODY</option>
-                      <option value="RULA_DESK">RULA_DESK</option>
+                      <option value="REBA_FULLBODY">Standing &amp; Lifting Mode</option>
+                      <option value="RULA_DESK">Seated Desk Mode</option>
                     </select>
                   </div>
 
                   <div className="space-y-1">
-                    <label htmlFor="k3-duration" className="block font-medium text-slate-300">
+                    <label htmlFor="k3-duration" className="block font-medium text-[var(--ink)]">
                       Duration (sec)
                     </label>
                     <input
@@ -339,15 +412,15 @@ export function AnalyticsPage() {
                       min={1}
                       value={durationSec}
                       onChange={(e) => setDurationSec(Number(e.target.value))}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
+                      className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-3 py-2 text-[var(--ink)]"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label htmlFor="k3-neck" className="block font-medium text-slate-300">
-                      Mean Neck Flexion (deg)
+                    <label htmlFor="k3-neck" className="block font-medium text-[var(--ink)]">
+                      Average Neck Tilt (deg)
                     </label>
                     <input
                       id="k3-neck"
@@ -355,13 +428,13 @@ export function AnalyticsPage() {
                       step="0.5"
                       value={meanNeck}
                       onChange={(e) => setMeanNeck(Number(e.target.value))}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
+                      className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-3 py-2 text-[var(--ink)]"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <label htmlFor="k3-trunk" className="block font-medium text-slate-300">
-                      Mean Trunk Flexion (deg)
+                    <label htmlFor="k3-trunk" className="block font-medium text-[var(--ink)]">
+                      Average Back Bend (deg)
                     </label>
                     <input
                       id="k3-trunk"
@@ -369,15 +442,15 @@ export function AnalyticsPage() {
                       step="0.5"
                       value={meanTrunk}
                       onChange={(e) => setMeanTrunk(Number(e.target.value))}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
+                      className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-3 py-2 text-[var(--ink)]"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-3">
                   <div className="space-y-1">
-                    <label htmlFor="k3-rula" className="block font-medium text-slate-300">
-                      Mean RULA
+                    <label htmlFor="k3-rula" className="block font-medium text-[var(--ink)]">
+                      Average Posture (1-7)
                     </label>
                     <input
                       id="k3-rula"
@@ -387,13 +460,13 @@ export function AnalyticsPage() {
                       max={7}
                       value={meanRula}
                       onChange={(e) => setMeanRula(Number(e.target.value))}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
+                      className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-3 py-2 text-[var(--ink)]"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <label htmlFor="k3-risk" className="block font-medium text-slate-300">
-                      High Risk %
+                    <label htmlFor="k3-risk" className="block font-medium text-[var(--ink)]">
+                      High Strain %
                     </label>
                     <input
                       id="k3-risk"
@@ -402,12 +475,12 @@ export function AnalyticsPage() {
                       max={100}
                       value={highRiskPct}
                       onChange={(e) => setHighRiskPct(Number(e.target.value))}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
+                      className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-3 py-2 text-[var(--ink)]"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <label htmlFor="k3-falls" className="block font-medium text-slate-300">
+                    <label htmlFor="k3-falls" className="block font-medium text-[var(--ink)]">
                       Fall Count
                     </label>
                     <input
@@ -416,7 +489,7 @@ export function AnalyticsPage() {
                       min={0}
                       value={fallCount}
                       onChange={(e) => setFallCount(Number(e.target.value))}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
+                      className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-ground)] px-3 py-2 text-[var(--ink)]"
                     />
                   </div>
                 </div>
@@ -425,16 +498,16 @@ export function AnalyticsPage() {
                   <button
                     type="button"
                     onClick={() => setReportModalOpen(false)}
-                    className="min-h-10 rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+                    className="min-h-10 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-medium text-[var(--ink)] hover:bg-[var(--bg-inset)]"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={submittingReport}
-                    className="min-h-10 rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
+                    className="min-h-10 rounded-xl bg-[var(--primary)] px-4 py-2 text-xs font-semibold text-[var(--primary-ink)] hover:bg-[var(--primary-hover)] disabled:opacity-50"
                   >
-                    {submittingReport ? "Generating..." : "Create Report"}
+                    {submittingReport ? "Creating..." : "Create Report"}
                   </button>
                 </div>
               </form>

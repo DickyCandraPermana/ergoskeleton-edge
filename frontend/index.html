@@ -1,22 +1,50 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ErgoSkeleton | Privacy-First Edge AI CCTV Fall &amp; Ergonomic Monitor</title>
+    <title>Siluet | Private Fall Detection &amp; Safety Monitoring</title>
     <meta
       name="description"
-      content="Real-time CCTV fall detection and RULA/REBA ergonomic telemetry executed in browser RAM via MediaPipe WASM and ST-GCN ONNX, storing zero raw video frames."
+      content="Siluet watches over hallways, care rooms, and work floors to catch falls in seconds without ever saving or uploading a single frame of video."
     />
-    <meta name="theme-color" content="#020617" />
+    <meta name="theme-color" content="#F6F4EF" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Siluet | Private Fall Detection &amp; Safety Monitoring" />
+    <meta
+      property="og:description"
+      content="Catch falls in seconds. Never record a face. On-device skeleton safety monitoring powered by the ErgoSkeleton 3D Engine."
+    />
+    <meta property="og:image" content="/brand/og-card.png" />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Siluet | Private Fall Detection &amp; Safety Monitoring" />
+    <meta
+      name="twitter:description"
+      content="Catch falls in seconds. Never record a face. Private on-device safety monitoring."
+    />
+    <meta name="twitter:image" content="/brand/og-card.png" />
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Figtree:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
+    <script>
+      try {
+        var saved = localStorage.getItem("siluet_theme");
+        if (saved === "dark" || saved === "light") {
+          document.documentElement.setAttribute("data-theme", saved);
+        }
+      } catch (e) {}
+    </script>
   </head>
-  <body class="bg-slate-950 text-slate-100 antialiased selection:bg-cyan-500/30 selection:text-cyan-100">
+  <body class="antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

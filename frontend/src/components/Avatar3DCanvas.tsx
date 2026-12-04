@@ -7,16 +7,16 @@ interface Props {
   boneEdges: number[][];
   fallAlert: boolean;
   fpsLabel: string;
-  payloadBytes: number;
+  payloadBytes?: number;
   title?: string;
   heightClass?: string;
 }
 
 function strainColor(s: number, fallAlert: boolean): string {
-  if (fallAlert) return "#f43f5e";
-  if (s >= 0.65) return "#f43f5e";
-  if (s >= 0.38) return "#f59e0b";
-  return "#10b981";
+  if (fallAlert) return "#E5483A";
+  if (s >= 0.65) return "#E5483A";
+  if (s >= 0.38) return "#D97706";
+  return "#22A07B";
 }
 
 export function Avatar3DCanvas({
@@ -25,9 +25,8 @@ export function Avatar3DCanvas({
   boneEdges,
   fallAlert,
   fpsLabel,
-  payloadBytes,
-  title = "3D Wireframe Biomechanical Twin",
-  heightClass = "h-[340px]",
+  title = "3D Posture View",
+  heightClass = "h-[320px]",
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [yaw, setYaw] = useState(0.35);
@@ -44,9 +43,10 @@ export function Avatar3DCanvas({
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    const grad = ctx.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, w * 0.72);
-    grad.addColorStop(0, fallAlert ? "#2a0912" : "#0b132b");
-    grad.addColorStop(1, "#020617");
+    // Architectural Obsidian #0B0F0E spatial viewport
+    const grad = ctx.createRadialGradient(w / 2, h / 2, 24, w / 2, h / 2, w * 0.72);
+    grad.addColorStop(0, fallAlert ? "#2B1110" : "#111B18");
+    grad.addColorStop(1, "#0B0F0E");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
@@ -66,7 +66,7 @@ export function Avatar3DCanvas({
     };
 
     const floorY = 1.25;
-    ctx.strokeStyle = fallAlert ? "rgba(244, 63, 94, 0.24)" : "rgba(34, 211, 238, 0.14)";
+    ctx.strokeStyle = fallAlert ? "rgba(229, 72, 58, 0.25)" : "rgba(34, 160, 123, 0.16)";
     ctx.lineWidth = 1;
     for (let g = -2.0; g <= 2.01; g += 0.5) {
       const [x1, y1] = project(g, floorY, -2.0);
@@ -108,37 +108,36 @@ export function Avatar3DCanvas({
         ctx.fillStyle = col;
         ctx.fill();
         ctx.lineWidth = 1.5;
-        ctx.strokeStyle = "#f8fafc";
+        ctx.strokeStyle = "#F6F4EF";
         ctx.stroke();
       });
     } else {
-      ctx.fillStyle = "#64748b";
-      ctx.font = "12px 'JetBrains Mono', monospace";
+      ctx.fillStyle = "#9BA6A1";
+      ctx.font = "13px 'Figtree', sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("Awaiting 17-joint pose stream...", w / 2, h / 2);
+      ctx.fillText("Waiting for posture data...", w / 2, h / 2);
     }
   }, [pts, strain, boneEdges, fallAlert, yaw, pitch]);
 
   return (
-    <div className="relative overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 px-3.5 py-2 text-[11px]">
+    <div className="relative overflow-hidden rounded-[14px] border border-[#1E2724] bg-[#0B0F0E]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1E2724] bg-[#101614] px-3.5 py-2 text-xs text-[#F2F0EB]">
         <div className="flex items-center gap-2">
-          <span className="font-semibold text-slate-200">{title}</span>
-          <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300 ring-1 ring-slate-800">
-            Drag to Orbit
+          <span className="font-display font-semibold">{title}</span>
+          <span className="rounded-md bg-[#1A221F] px-2 py-0.5 text-[11px] font-medium text-[#9BA6A1]">
+            Drag to rotate
           </span>
         </div>
-        <div className="flex items-center gap-3 font-mono text-[10px] text-slate-400 tabular-nums">
+        <div className="flex items-center gap-3 font-mono text-[11px] text-[#9BA6A1] tabular-nums">
           <span>{fpsLabel}</span>
-          <span>Payload: {(payloadBytes / 1024).toFixed(1)} KB</span>
           <button
             type="button"
             onClick={() => {
               setYaw(0.35);
               setPitch(0.18);
             }}
-            aria-label="Reset 3D camera orbit"
-            className="inline-flex items-center gap-1 rounded bg-slate-900 px-2 py-1 text-slate-300 ring-1 ring-slate-800 transition hover:bg-slate-800 hover:text-white"
+            aria-label="Reset 3D view angle"
+            className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[#242E2B] bg-[#1A221F] px-2.5 py-1 text-[11px] font-medium text-[#F2F0EB] hover:bg-[#242E2B]"
           >
             <RotateCcw className="h-3 w-3" aria-hidden="true" /> Reset
           </button>
@@ -149,7 +148,7 @@ export function Avatar3DCanvas({
         ref={canvasRef}
         width={680}
         height={420}
-        aria-label="Interactive 3D wireframe skeleton view"
+        aria-label="Interactive 3D posture wireframe view"
         className={`${heightClass} w-full cursor-grab active:cursor-grabbing`}
         onMouseDown={(e) => {
           dragRef.current = { x: e.clientX, y: e.clientY };
@@ -171,8 +170,8 @@ export function Avatar3DCanvas({
       />
 
       {fallAlert && (
-        <div className="pointer-events-none absolute top-13 left-1/2 -translate-x-1/2 rounded-md border border-rose-400/50 bg-rose-600/95 px-3.5 py-1 font-mono text-[11px] font-bold tracking-wider text-white shadow-lg shadow-rose-950/60">
-          FALL DETECTED · POST-FALL GATE CONFIRMED
+        <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 rounded-full bg-[#C8281C] px-3.5 py-1 text-xs font-semibold text-white shadow-md">
+          Fall Confirmed
         </div>
       )}
     </div>

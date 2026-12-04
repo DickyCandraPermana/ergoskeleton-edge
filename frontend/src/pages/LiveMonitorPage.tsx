@@ -4,6 +4,7 @@ import type { PoseLandmarker } from "@mediapipe/tasks-vision";
 import {
   AlertTriangle,
   Camera,
+  CheckCircle2,
   Download,
   Eye,
   Film,
@@ -16,6 +17,7 @@ import {
   Sliders,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import { Avatar3DCanvas } from "../components/Avatar3DCanvas";
 import { CctvViewport } from "../components/CctvViewport";
@@ -24,6 +26,7 @@ import { TelemetryChartsCard } from "../components/TelemetryChartsCard";
 import { useWorkspace } from "../context/WorkspaceContext";
 import {
   fetchCameras,
+  fetchIncidents,
   fetchSamplePlayback,
   fetchSamples,
   inferWindow,
@@ -35,6 +38,15 @@ import {
   unlockAudioContext,
 } from "../lib/audioAlarm";
 import {
+  humanEventType,
+  humanIncidentStatus,
+  humanPostureMode,
+  humanPrivacyDescription,
+  humanPrivacyMode,
+  humanSampleName,
+  humanSensitivityLabel,
+} from "../lib/labels";
+import {
   createPoseLandmarkerForDelegate,
   createPoseLandmarkerWithFallback,
   extractPoseFromVideoFrame,
@@ -45,6 +57,7 @@ import {
 import { downloadTelemetryCsv, type TelemetryCsvRow } from "../lib/telemetryExport";
 import type {
   CameraNode,
+  IncidentItem,
   InferWindowResponse,
   KinematicsSummary,
   PrivacyRenderMode,
@@ -53,6 +66,15 @@ import type {
 } from "../types/ergoskeleton";
 
 type InputMode = "WEBCAM" | "VIDEO_FILE" | "SCREEN_CAPTURE" | "URFD_BENCHMARK";
+type InspectorTab = "posture" | "view3d" | "events";
+
+const CHECKLIST_DISMISSED_KEY = "siluet_checklist_dismissed";
+
+const SENSITIVITY_PRESETS: { label: "High" | "Balanced" | "Strict"; value: number; hint: string }[] = [
+  { label: "High", value: 0.4, hint: "40% · Best for bedrooms & senior care" },
+  { label: "Balanced", value: 0.55, hint: "55% · Recommended everyday setting" },
+  { label: "Strict", value: 0.7, hint: "70% · Reduces false alerts in active rooms" },
+];
 
 const DEFAULT_KINEMATICS: KinematicsSummary = {
   active_mode: "REBA_FULLBODY",
@@ -64,7 +86,7 @@ const DEFAULT_KINEMATICS: KinematicsSummary = {
   shoulder_asym_deg: 0,
   rula_score: 1,
   reba_score: 1,
-  action_level: "Aman (Postur Sehat)",
+  action_level: "Safe posture",
   joint_strain: new Array(17).fill(0),
 };
 
@@ -89,8 +111,19 @@ export function LiveMonitorPage() {
   const [inputMode, setInputMode] = useState<InputMode>("URFD_BENCHMARK");
   const [privacyMode, setPrivacyMode] = useState<PrivacyRenderMode>("PRIVACY_WIREFRAME");
   const [fallThreshold, setFallThreshold] = useState<number>(0.55);
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>("posture");
+  const [recentEvents, setRecentEvents] = useState<IncidentItem[]>([]);
 
-  // ROI Danger Zone polygon state
+  const [checklistDismissed, setChecklistDismissed] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return window.localStorage.getItem(CHECKLIST_DISMISSED_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  // Danger Zone polygon state
   const [roiPolygon, setRoiPolygon] = useState<[number, number][]>([]);
   const [roiEditMode, setRoiEditMode] = useState(false);
   const [roiBreach, setRoiBreach] = useState(false);
@@ -111,15 +144,15 @@ export function LiveMonitorPage() {
   const [videoDuration, setVideoDuration] = useState(0);
   const [videoCurrentTime, setVideoCurrentTime] = useState(0);
 
-  // Screen / RTSP capture
+  // Screen / CCTV tab capture
   const [screenActive, setScreenActive] = useState(false);
 
-  // URFD Holdout stream
+  // Sample Clips stream
   const [samples, setSamples] = useState<SampleClipSummary[]>([]);
   const [selectedClipId, setSelectedClipId] = useState<string>("");
   const [playback, setPlayback] = useState<SamplePlaybackResponse | null>(null);
-  const [urfdFrameIdx, setUrfdFrameIdx] = useState(0);
-  const [urfdPlaying, setUrfdPlaying] = useState(true);
+  const [sampleFrameIdx, setSampleFrameIdx] = useState(0);
+  const [samplePlaying, setSamplePlaying] = useState(true);
 
   // MediaPipe WASM engine state
   const videoElRef = useRef<HTMLVideoElement | null>(null);
@@ -133,7 +166,6 @@ export function LiveMonitorPage() {
 
   const [wasmLoading, setWasmLoading] = useState(false);
   const [activeDelegate, setActiveDelegate] = useState<"GPU" | "CPU" | null>(null);
-  const [bufferCount, setBufferCount] = useState(0);
   const [liveFps, setLiveFps] = useState(0);
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [loggedIncidentBanner, setLoggedIncidentBanner] = useState<{
@@ -150,8 +182,6 @@ export function LiveMonitorPage() {
   const [liveProb, setLiveProb] = useState(0);
   const [liveClass, setLiveClass] = useState("NORMAL");
   const [liveAlert, setLiveAlert] = useState(false);
-  const [liveInfMs, setLiveInfMs] = useState<number | null>(null);
-  const [livePayloadBytes, setLivePayloadBytes] = useState(2448);
 
   const [neckHist, setNeckHist] = useState<number[]>([]);
   const [trunkHist, setTrunkHist] = useState<number[]>([]);
@@ -160,7 +190,16 @@ export function LiveMonitorPage() {
 
   const selectedCamera = cameras.find((c) => c.camera_id === selectedCameraId) ?? null;
 
-  // Load initial cameras, workspace defaults, and URFD clips
+  const loadRecentEvents = useCallback(async (camId?: string) => {
+    try {
+      const list = await fetchIncidents(camId ? { camera_id: camId } : undefined);
+      setRecentEvents(list.slice(0, 8));
+    } catch {
+      // Ignore transient poll error
+    }
+  }, []);
+
+  // Load initial cameras, workspace defaults, and sample clips
   useEffect(() => {
     Promise.all([fetchCameras(), fetchSamples()])
       .then(([cams, clips]) => {
@@ -173,14 +212,18 @@ export function LiveMonitorPage() {
 
         if (initialCam) {
           setSelectedCameraId(initialCam.camera_id);
-          setPrivacyMode(initialCam.privacy_mode);
-          setFallThreshold(initialCam.fall_threshold);
+          setPrivacyMode(workspace?.default_privacy_mode ?? initialCam.privacy_mode);
+          setFallThreshold(workspace?.default_fall_threshold ?? initialCam.fall_threshold);
           if (Array.isArray(initialCam.roi_polygon)) {
             setRoiPolygon(initialCam.roi_polygon as [number, number][]);
           }
-        } else if (workspace) {
-          setPrivacyMode(workspace.default_privacy_mode);
-          setFallThreshold(workspace.default_fall_threshold);
+          void loadRecentEvents(initialCam.camera_id);
+        } else {
+          if (workspace) {
+            setPrivacyMode(workspace.default_privacy_mode);
+            setFallThreshold(workspace.default_fall_threshold);
+          }
+          void loadRecentEvents();
         }
 
         const firstFall = clips.find((c) => c.true_label === "fall") ?? clips[0];
@@ -189,9 +232,8 @@ export function LiveMonitorPage() {
         }
       })
       .catch((err) => setSourceError(err instanceof Error ? err.message : String(err)));
-  }, [searchParams, workspace]);
+  }, [loadRecentEvents, searchParams, workspace]);
 
-  // Enumerate cameras when available
   const refreshDevices = useCallback(async () => {
     if (!navigator.mediaDevices?.enumerateDevices) return;
     try {
@@ -210,14 +252,13 @@ export function LiveMonitorPage() {
     void refreshDevices();
   }, [refreshDevices]);
 
-  // Fetch URFD playback when selectedClipId changes
   useEffect(() => {
     if (!selectedClipId) return;
     fetchSamplePlayback(selectedClipId)
       .then((pb) => {
         setPlayback(pb);
-        setUrfdFrameIdx(0);
-        setUrfdPlaying(true);
+        setSampleFrameIdx(0);
+        setSamplePlaying(true);
       })
       .catch((err) => setSourceError(err instanceof Error ? err.message : String(err)));
   }, [selectedClipId]);
@@ -235,7 +276,6 @@ export function LiveMonitorPage() {
     }
     bufferRef.current = [];
     busyInferRef.current = false;
-    setBufferCount(0);
     setLiveFps(0);
     setWebcamActive(false);
     setScreenActive(false);
@@ -244,7 +284,6 @@ export function LiveMonitorPage() {
     setLiveBBox(null);
   }, []);
 
-  // Cleanup landmarker + object URL on unmount
   useEffect(() => {
     return () => {
       stopLiveMedia();
@@ -285,6 +324,7 @@ export function LiveMonitorPage() {
       setFallThreshold(cam.fall_threshold);
       setRoiPolygon(Array.isArray(cam.roi_polygon) ? (cam.roi_polygon as [number, number][]) : []);
     }
+    void loadRecentEvents(camId);
   };
 
   const resetTelemetryHistory = useCallback(() => {
@@ -330,7 +370,7 @@ export function LiveMonitorPage() {
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         setSourceError(
-          `Camera access failed (${msg}). Use Video Upload, Screen/RTSP Capture, or URFD Holdout Stream below.`
+          `Could not open your webcam (${msg}). Try Video File, Screen / CCTV Tab, or Sample Clips instead.`
         );
         setWebcamActive(false);
       }
@@ -338,15 +378,28 @@ export function LiveMonitorPage() {
     [ensureLandmarker, refreshDevices, resetTelemetryHistory, resolution, selectedDeviceId, stopLiveMedia]
   );
 
-  // Honor ?autostart=webcam on mount
-  const autostartDoneRef = useRef(false);
+  // Honor ?autostart=webcam or ?source=...
+  const sourceHandledRef = useRef<string>("");
   useEffect(() => {
-    if (autostartDoneRef.current) return;
-    if (searchParams.get("autostart") === "webcam") {
-      autostartDoneRef.current = true;
+    const srcParam = searchParams.get("source");
+    const autostart = searchParams.get("autostart");
+    const key = `${srcParam ?? ""}|${autostart ?? ""}`;
+    if (sourceHandledRef.current === key) return;
+    sourceHandledRef.current = key;
+
+    if (autostart === "webcam" || srcParam === "webcam") {
       void startWebcam();
+    } else if (srcParam === "video") {
+      stopLiveMedia();
+      setInputMode("VIDEO_FILE");
+    } else if (srcParam === "screen") {
+      stopLiveMedia();
+      setInputMode("SCREEN_CAPTURE");
+    } else if (srcParam === "samples") {
+      stopLiveMedia();
+      setInputMode("URFD_BENCHMARK");
     }
-  }, [searchParams, startWebcam]);
+  }, [searchParams, startWebcam, stopLiveMedia]);
 
   const startScreenCapture = async () => {
     await unlockAudioContext();
@@ -377,7 +430,7 @@ export function LiveMonitorPage() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setSourceError(
-        `Screen/RTSP tab capture cancelled or blocked (${msg}). Pick a browser tab/window or switch to another source.`
+        `Screen capture was cancelled or blocked (${msg}). Pick a browser tab or switch to another source.`
       );
       setScreenActive(false);
     }
@@ -408,7 +461,7 @@ export function LiveMonitorPage() {
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      setSourceError(`Could not decode uploaded video file (${msg}). Try MP4 or WebM.`);
+      setSourceError(`Could not open this video file (${msg}). Try an MP4 or WebM clip.`);
     }
   };
 
@@ -426,7 +479,7 @@ export function LiveMonitorPage() {
     (inputMode === "SCREEN_CAPTURE" && screenActive) ||
     (inputMode === "VIDEO_FILE" && videoPlaying);
 
-  // MediaPipe WASM inference loop for Webcam, Video Upload, and Screen Capture
+  // MediaPipe WASM inference loop for Webcam, Video File, and Screen Capture
   useEffect(() => {
     if (!isPixelPoseRunning) return;
 
@@ -458,7 +511,6 @@ export function LiveMonitorPage() {
             inputMode === "WEBCAM" && mirrored
           );
         } catch {
-          // Transparent mid-session GPU -> CPU fallback on WebGL context loss
           if (delegateRef.current === "GPU") {
             try {
               lm.close();
@@ -489,7 +541,6 @@ export function LiveMonitorPage() {
           if (bufferRef.current.length > 45) {
             bufferRef.current.shift();
           }
-          setBufferCount(bufferRef.current.length);
 
           if (
             bufferRef.current.length >= 15 &&
@@ -514,14 +565,12 @@ export function LiveMonitorPage() {
                 setLiveProb(res.fall_prob);
                 setLiveClass(res.predicted_class);
                 setLiveAlert(res.post_fall_alert);
-                setLiveInfMs(res.inference_ms);
-                setLivePayloadBytes(res.payload_bytes);
 
                 setNeckHist((h) => [...h.slice(-60), res.kinematics.neck_flexion_deg]);
                 setTrunkHist((h) => [...h.slice(-60), res.kinematics.trunk_flexion_deg]);
                 setFallHist((h) => [...h.slice(-60), res.fall_prob]);
 
-                const camLabel = selectedCamera?.name ?? "Edge Camera";
+                const camLabel = selectedCamera?.name ?? "Active Room";
                 setCsvRows((rows) => [
                   ...rows.slice(-499),
                   {
@@ -544,8 +593,8 @@ export function LiveMonitorPage() {
                   playFallAlertChime({ muted: audioMuted });
                   if (browserNotifEnabled && document.hidden) {
                     sendFallBrowserNotification(
-                      `ErgoSkeleton Alert: ${camLabel}`,
-                      `${res.predicted_class} (${Math.round(res.fall_prob * 100)}% prob)`
+                      `Siluet Safety Alert: ${camLabel}`,
+                      `${breach ? "Danger zone entry" : "Fall detected"} (${Math.round(res.fall_prob * 100)}% confidence)`
                     );
                   }
                 }
@@ -557,6 +606,7 @@ export function LiveMonitorPage() {
                     prob: res.fall_prob,
                   });
                   void refreshOpenIncidents();
+                  void loadRecentEvents(selectedCameraId || undefined);
                 }
               })
               .catch(() => {})
@@ -582,6 +632,7 @@ export function LiveMonitorPage() {
     fallThreshold,
     inputMode,
     isPixelPoseRunning,
+    loadRecentEvents,
     mirrored,
     privacyMode,
     refreshOpenIncidents,
@@ -590,22 +641,22 @@ export function LiveMonitorPage() {
     selectedCameraId,
   ]);
 
-  // URFD Holdout Stream playback loop
+  // Sample Clips playback loop
   useEffect(() => {
-    if (inputMode !== "URFD_BENCHMARK" || !urfdPlaying || !playback || playback.frames.length === 0) {
+    if (inputMode !== "URFD_BENCHMARK" || !samplePlaying || !playback || playback.frames.length === 0) {
       return;
     }
     const ms = Math.max(25, Math.round(1000 / Math.max(10, playback.fps)));
     const id = setInterval(() => {
-      setUrfdFrameIdx((prev) => (prev + 1) % playback.frames.length);
+      setSampleFrameIdx((prev) => (prev + 1) % playback.frames.length);
     }, ms);
     return () => clearInterval(id);
-  }, [inputMode, urfdPlaying, playback]);
+  }, [inputMode, samplePlaying, playback]);
 
-  // Sync URFD telemetry charts + ROI check + CSV buffer
+  // Sync Sample Clip telemetry + Danger Zone check + CSV buffer
   useEffect(() => {
     if (inputMode !== "URFD_BENCHMARK" || !playback || playback.frames.length === 0) return;
-    const f = playback.frames[urfdFrameIdx];
+    const f = playback.frames[sampleFrameIdx];
     if (!f) return;
 
     setNeckHist((h) => [...h.slice(-60), f.kinematics.neck_flexion_deg]);
@@ -626,7 +677,7 @@ export function LiveMonitorPage() {
       ...rows.slice(-499),
       {
         timestamp: new Date().toISOString(),
-        cameraName: selectedCamera?.name ?? playback.display_name,
+        cameraName: selectedCamera?.name ?? humanSampleName(playback.clip_id, playback.true_label),
         privacyMode,
         predictedClass: f.predicted_class,
         fallProb: f.fall_prob,
@@ -639,7 +690,7 @@ export function LiveMonitorPage() {
         actionLevel: f.kinematics.action_level,
       },
     ]);
-  }, [inputMode, playback, privacyMode, roiPolygon, selectedCamera?.name, urfdFrameIdx]);
+  }, [inputMode, playback, privacyMode, roiPolygon, selectedCamera?.name, sampleFrameIdx]);
 
   const handleSaveRoi = async () => {
     if (!selectedCameraId) return;
@@ -657,29 +708,42 @@ export function LiveMonitorPage() {
     }
   };
 
-  const curUrfd = inputMode === "URFD_BENCHMARK" && playback ? playback.frames[urfdFrameIdx] : null;
-  const activePts = inputMode === "URFD_BENCHMARK" ? curUrfd?.pts ?? [] : livePts;
+  const dismissChecklist = () => {
+    setChecklistDismissed(true);
+    try {
+      window.localStorage.setItem(CHECKLIST_DISMISSED_KEY, "1");
+    } catch {
+      // Ignore storage error
+    }
+  };
+
+  const curSample =
+    inputMode === "URFD_BENCHMARK" && playback ? playback.frames[sampleFrameIdx] : null;
+  const activePts = inputMode === "URFD_BENCHMARK" ? curSample?.pts ?? [] : livePts;
   const activeKin =
-    inputMode === "URFD_BENCHMARK" ? curUrfd?.kinematics ?? DEFAULT_KINEMATICS : liveKin;
-  const activeProb = inputMode === "URFD_BENCHMARK" ? curUrfd?.fall_prob ?? 0 : liveProb;
+    inputMode === "URFD_BENCHMARK" ? curSample?.kinematics ?? DEFAULT_KINEMATICS : liveKin;
+  const activeProb = inputMode === "URFD_BENCHMARK" ? curSample?.fall_prob ?? 0 : liveProb;
   const activeClass =
-    inputMode === "URFD_BENCHMARK" ? curUrfd?.predicted_class ?? "NORMAL" : liveClass;
+    inputMode === "URFD_BENCHMARK" ? curSample?.predicted_class ?? "NORMAL" : liveClass;
   const activeAlert =
-    inputMode === "URFD_BENCHMARK" ? curUrfd?.post_fall_alert ?? false : liveAlert;
+    inputMode === "URFD_BENCHMARK" ? curSample?.post_fall_alert ?? false : liveAlert;
 
   const viewportStatusMsg = wasmLoading
-    ? "Loading MediaPipe 0.10.18 WASM in browser RAM..."
+    ? "Preparing on-device posture engine..."
     : inputMode === "WEBCAM" && !webcamActive
-      ? "Click Start Webcam to stream local camera pose in RAM"
+      ? "Click Start Webcam to begin private room monitoring"
       : inputMode === "VIDEO_FILE" && !videoObjectUrl
-        ? "Select or drop an MP4/WebM/MOV file to analyze locally"
+        ? "Select or drop an MP4, WebM, or MOV video to check locally"
         : inputMode === "SCREEN_CAPTURE" && !screenActive
-          ? "Click Capture Screen / RTSP Tab to monitor a browser feed"
+          ? "Click Share Screen / CCTV Tab to watch a browser camera feed"
           : null;
+
+  const feedActive =
+    isPixelPoseRunning || (inputMode === "URFD_BENCHMARK" && Boolean(playback));
 
   return (
     <div className="space-y-5">
-      {/* Hidden <video> element used as MediaPipe WASM source in RAM */}
+      {/* Hidden <video> element used as on-device MediaPipe source in RAM */}
       <video
         ref={videoElRef}
         muted
@@ -696,75 +760,105 @@ export function LiveMonitorPage() {
         className="hidden"
       />
 
-      {/* Page Heading & Camera Node Selector */}
+      {/* Dismissible Quick-Start Checklist */}
+      {!checklistDismissed && (
+        <section
+          aria-label="Quick-start checklist"
+          className="surface-card flex flex-wrap items-center justify-between gap-4 px-5 py-4"
+        >
+          <div className="space-y-2">
+            <h2 className="font-display text-sm font-semibold text-[var(--ink)]">
+              Quick-start checklist
+            </h2>
+            <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--ink-muted)]">
+              <span className="inline-flex items-center gap-1.5 text-[var(--safe)] font-medium">
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                Pick a room and privacy shield
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 ${
+                  feedActive ? "text-[var(--safe)] font-medium" : ""
+                }`}
+              >
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                Connect a feed or play a sample clip
+              </span>
+              <Link
+                to="/app/settings"
+                className="inline-flex items-center gap-1.5 font-medium text-[var(--primary-text)] underline underline-offset-4 hover:opacity-80"
+              >
+                Test an alert channel or run an alert drill
+              </Link>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={dismissChecklist}
+            aria-label="Dismiss quick-start checklist"
+            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-ground)] px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            Dismiss
+          </button>
+        </section>
+      )}
+
+      {/* Page Heading & Room / Privacy Controls */}
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-white">Live Privacy CCTV Monitor</h1>
-          <p className="text-xs text-slate-400">
-            Process live cameras, video files, or RTSP browser tabs in local RAM. Only 17-joint
-            tensors are evaluated on the backend.
+        <div className="space-y-1">
+          <h1 className="font-display text-2xl font-bold text-[var(--ink)]">
+            Live Safety Monitor
+          </h1>
+          <p className="text-sm text-[var(--ink-muted)]">
+            Video stays inside your browser memory. Only anonymous posture coordinates are checked.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-end gap-3">
           <div className="flex flex-col gap-1">
-            <label htmlFor="monitor-camera-select" className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-              Assigned Camera Node
+            <label
+              htmlFor="monitor-camera-select"
+              className="text-xs font-medium text-[var(--ink-muted)]"
+            >
+              Room
             </label>
             <select
               id="monitor-camera-select"
               value={selectedCameraId}
               onChange={(e) => handleCameraSelect(e.target.value)}
-              className="min-h-10 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-100"
+              className="min-h-10 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--ink)]"
             >
               {cameras.map((cam) => (
                 <option key={cam.camera_id} value={cam.camera_id}>
-                  {cam.name} ({cam.location || cam.source_type})
+                  {cam.name} {cam.location ? `(${cam.location})` : ""}
                 </option>
               ))}
             </select>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <label htmlFor="monitor-threshold" className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-              Fall Gate: {Math.round(fallThreshold * 100)}%
-            </label>
-            <input
-              id="monitor-threshold"
-              type="range"
-              min={0.2}
-              max={0.9}
-              step={0.05}
-              value={fallThreshold}
-              onChange={(e) => setFallThreshold(Number(e.target.value))}
-              className="h-10 w-32 accent-cyan-400"
-            />
           </div>
         </div>
       </div>
 
       {/* Live Logged Incident Banner */}
       {loggedIncidentBanner && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/60 bg-rose-950/50 px-4 py-3 text-xs text-rose-100">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[var(--alert)] bg-[var(--alert-soft)] px-4 py-3 text-xs text-[var(--ink)]">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[var(--alert-text)]" aria-hidden="true" />
             <span>
-              Incident <strong>{loggedIncidentBanner.incidentId}</strong> logged from{" "}
-              <strong>{loggedIncidentBanner.cameraName}</strong> (
-              {Math.round(loggedIncidentBanner.prob * 100)}% fall probability).
+              Safety alert logged for <strong>{loggedIncidentBanner.cameraName}</strong> (
+              {Math.round(loggedIncidentBanner.prob * 100)}% confidence).
             </span>
           </div>
           <div className="flex items-center gap-2">
             <Link
               to="/app/incidents"
-              className="rounded-lg bg-rose-600 px-3 py-1.5 font-semibold text-white hover:bg-rose-500"
+              className="rounded-lg bg-[var(--alert)] px-3 py-1.5 font-semibold text-white hover:opacity-90"
             >
-              Inspect Incidents
+              Review Alert
             </Link>
             <button
               type="button"
               onClick={() => setLoggedIncidentBanner(null)}
-              className="rounded-lg border border-rose-700 px-2.5 py-1.5 text-rose-200 hover:bg-rose-900/50"
+              className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-medium text-[var(--ink)] hover:bg-[var(--bg-inset)]"
             >
               Dismiss
             </button>
@@ -774,55 +868,61 @@ export function LiveMonitorPage() {
 
       {/* Error / Permission Denied Fallback Bar */}
       {sourceError && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/50 bg-amber-950/35 px-4 py-3 text-xs text-amber-100">
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[var(--caution)] bg-[var(--caution-soft)] px-4 py-3 text-xs text-[var(--ink)]"
+        >
           <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[var(--caution)]" aria-hidden="true" />
             <span>{sourceError}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => switchMode("VIDEO_FILE")}
-              className="rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white ring-1 ring-slate-700 hover:bg-slate-800"
+              className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 font-medium text-[var(--ink)] hover:bg-[var(--bg-inset)]"
             >
-              Switch to Video Upload
+              Use Video File
             </button>
             <button
               type="button"
               onClick={() => switchMode("SCREEN_CAPTURE")}
-              className="rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white ring-1 ring-slate-700 hover:bg-slate-800"
+              className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 font-medium text-[var(--ink)] hover:bg-[var(--bg-inset)]"
             >
-              Switch to Screen Capture
+              Use Screen / CCTV Tab
             </button>
             <button
               type="button"
               onClick={() => switchMode("URFD_BENCHMARK")}
-              className="rounded-md bg-cyan-500 px-2.5 py-1 font-semibold text-slate-950 hover:bg-cyan-400"
+              className="rounded-lg bg-[var(--primary)] px-3 py-1.5 font-semibold text-[var(--primary-ink)] hover:bg-[var(--primary-hover)]"
             >
-              Switch to URFD Stream
+              Play Sample Clips
             </button>
           </div>
         </div>
       )}
 
-      {/* Source Tabs & Privacy Mode Bar */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-4">
+      {/* 4-Source Segmented Control & Privacy Shield Switcher */}
+      <section className="surface-card space-y-4 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* 4 Real Input Source Tabs */}
-          <div role="tablist" aria-label="CCTV input source" className="flex flex-wrap gap-2">
+          <div
+            role="tablist"
+            aria-label="Camera or video source"
+            className="flex flex-wrap gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-inset)] p-1"
+          >
             <button
               type="button"
               role="tab"
               aria-selected={inputMode === "WEBCAM"}
               onClick={() => switchMode("WEBCAM")}
-              className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ring-1 transition ${
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 inputMode === "WEBCAM"
-                  ? "bg-emerald-500/20 text-emerald-200 ring-emerald-500/50"
-                  : "bg-slate-950 text-slate-300 ring-slate-800 hover:bg-slate-900"
+                  ? "bg-[var(--primary)] text-[var(--primary-ink)]"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
               }`}
             >
               <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-              Live Webcam CCTV
+              Webcam
             </button>
 
             <button
@@ -830,14 +930,14 @@ export function LiveMonitorPage() {
               role="tab"
               aria-selected={inputMode === "VIDEO_FILE"}
               onClick={() => switchMode("VIDEO_FILE")}
-              className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ring-1 transition ${
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 inputMode === "VIDEO_FILE"
-                  ? "bg-cyan-500/20 text-cyan-200 ring-cyan-500/50"
-                  : "bg-slate-950 text-slate-300 ring-slate-800 hover:bg-slate-900"
+                  ? "bg-[var(--primary)] text-[var(--primary-ink)]"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
               }`}
             >
               <Film className="h-3.5 w-3.5" aria-hidden="true" />
-              CCTV Video Upload
+              Video File
             </button>
 
             <button
@@ -845,14 +945,14 @@ export function LiveMonitorPage() {
               role="tab"
               aria-selected={inputMode === "SCREEN_CAPTURE"}
               onClick={() => switchMode("SCREEN_CAPTURE")}
-              className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ring-1 transition ${
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 inputMode === "SCREEN_CAPTURE"
-                  ? "bg-cyan-500/20 text-cyan-200 ring-cyan-500/50"
-                  : "bg-slate-950 text-slate-300 ring-slate-800 hover:bg-slate-900"
+                  ? "bg-[var(--primary)] text-[var(--primary-ink)]"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
               }`}
             >
               <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
-              Screen / RTSP Capture
+              Screen / CCTV Tab
             </button>
 
             <button
@@ -860,52 +960,54 @@ export function LiveMonitorPage() {
               role="tab"
               aria-selected={inputMode === "URFD_BENCHMARK"}
               onClick={() => switchMode("URFD_BENCHMARK")}
-              className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ring-1 transition ${
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 inputMode === "URFD_BENCHMARK"
-                  ? "bg-cyan-500/20 text-cyan-200 ring-cyan-500/50"
-                  : "bg-slate-950 text-slate-300 ring-slate-800 hover:bg-slate-900"
+                  ? "bg-[var(--primary)] text-[var(--primary-ink)]"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
               }`}
             >
               <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
-              URFD Holdout Edge Stream
+              Sample Clips
             </button>
           </div>
 
-          {/* 3 Privacy Render Mode Switcher */}
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Privacy render mode">
-            <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
-              <Shield className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" /> Render:
+          {/* 3 Privacy Shield Switcher */}
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Privacy shield">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-muted)]">
+              <Shield className="h-3.5 w-3.5 text-[var(--safe)]" aria-hidden="true" />
+              Privacy Shield:
             </span>
-            {(["PRIVACY_WIREFRAME", "PRIVACY_SILHOUETTE", "OPERATOR_LIVE"] as PrivacyRenderMode[]).map(
-              (mode) => (
+            <div className="flex flex-wrap gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg-inset)] p-1">
+              {(
+                ["PRIVACY_WIREFRAME", "PRIVACY_SILHOUETTE", "OPERATOR_LIVE"] as PrivacyRenderMode[]
+              ).map((mode) => (
                 <button
                   key={mode}
                   type="button"
                   onClick={() => setPrivacyMode(mode)}
                   aria-pressed={privacyMode === mode}
-                  className={`min-h-9 rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold ring-1 transition ${
+                  className={`min-h-9 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
                     privacyMode === mode
-                      ? "bg-cyan-500 text-slate-950 ring-cyan-400"
-                      : "bg-slate-950 text-slate-300 ring-slate-800 hover:bg-slate-800"
+                      ? "bg-[var(--bg-surface)] text-[var(--primary-text)] shadow-sm"
+                      : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
                   }`}
                 >
-                  {mode === "PRIVACY_WIREFRAME"
-                    ? "Wireframe"
-                    : mode === "PRIVACY_SILHOUETTE"
-                      ? "Silhouette"
-                      : "Operator Live"}
+                  {humanPrivacyMode(mode)}
                 </button>
-              )
-            )}
+              ))}
+            </div>
           </div>
         </div>
 
         {/* Mode-Specific Controls */}
         {inputMode === "WEBCAM" && (
-          <div className="flex flex-wrap items-end justify-between gap-3 border-t border-slate-800/80 pt-3">
+          <div className="flex flex-wrap items-end justify-between gap-3 border-t border-[var(--border)] pt-3.5">
             <div className="flex flex-wrap items-end gap-3">
               <div className="flex flex-col gap-1">
-                <label htmlFor="webcam-device-select" className="text-[10px] font-semibold uppercase text-slate-400">
+                <label
+                  htmlFor="webcam-device-select"
+                  className="text-xs font-medium text-[var(--ink-muted)]"
+                >
                   Camera Device
                 </label>
                 <select
@@ -916,7 +1018,7 @@ export function LiveMonitorPage() {
                     setSelectedDeviceId(nextId);
                     if (webcamActive) void startWebcam(nextId);
                   }}
-                  className="min-h-9 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-200"
+                  className="min-h-10 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--ink)]"
                 >
                   {videoDevices.length === 0 ? (
                     <option value="">Default System Camera</option>
@@ -931,26 +1033,29 @@ export function LiveMonitorPage() {
               </div>
 
               <div className="flex flex-col gap-1">
-                <label htmlFor="webcam-res-select" className="text-[10px] font-semibold uppercase text-slate-400">
+                <label
+                  htmlFor="webcam-res-select"
+                  className="text-xs font-medium text-[var(--ink-muted)]"
+                >
                   Resolution
                 </label>
                 <select
                   id="webcam-res-select"
                   value={resolution}
                   onChange={(e) => setResolution(e.target.value as "640x480" | "1280x720")}
-                  className="min-h-9 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-200"
+                  className="min-h-10 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--ink)]"
                 >
-                  <option value="640x480">640x480 (Low CPU)</option>
+                  <option value="640x480">640x480 (Smooth)</option>
                   <option value="1280x720">1280x720 (HD)</option>
                 </select>
               </div>
 
-              <label className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-slate-800 bg-slate-950 px-3 py-1 text-xs text-slate-200">
+              <label className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-ground)] px-3 py-1.5 text-xs font-medium text-[var(--ink)]">
                 <input
                   type="checkbox"
                   checked={mirrored}
                   onChange={(e) => setMirrored(e.target.checked)}
-                  className="accent-cyan-400"
+                  className="accent-[var(--primary)]"
                 />
                 Mirror Preview
               </label>
@@ -961,7 +1066,7 @@ export function LiveMonitorPage() {
                 <button
                   type="button"
                   onClick={stopLiveMedia}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-500"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--alert)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
                 >
                   Stop Webcam
                 </button>
@@ -970,7 +1075,7 @@ export function LiveMonitorPage() {
                   type="button"
                   onClick={() => void startWebcam()}
                   disabled={wasmLoading}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-60"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 py-2 text-xs font-semibold text-[var(--primary-ink)] hover:bg-[var(--primary-hover)] disabled:opacity-60"
                 >
                   {wasmLoading ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -985,7 +1090,7 @@ export function LiveMonitorPage() {
         )}
 
         {inputMode === "VIDEO_FILE" && (
-          <div className="space-y-3 border-t border-slate-800/80 pt-3">
+          <div className="space-y-3 border-t border-[var(--border)] pt-3.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <label
                 htmlFor="cctv-video-upload"
@@ -995,13 +1100,13 @@ export function LiveMonitorPage() {
                   const f = e.dataTransfer.files?.[0];
                   if (f) void handleVideoFileSelected(f);
                 }}
-                className="flex min-h-11 flex-1 items-center gap-3 rounded-lg border border-dashed border-slate-700 bg-slate-950 px-4 py-2.5 text-xs text-slate-300 transition hover:border-cyan-500/60"
+                className="flex min-h-11 flex-1 items-center gap-3 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-ground)] px-4 py-2.5 text-xs text-[var(--ink-muted)] transition hover:border-[var(--primary)]"
               >
-                <Upload className="h-4 w-4 shrink-0 text-cyan-400" aria-hidden="true" />
+                <Upload className="h-4 w-4 shrink-0 text-[var(--primary-text)]" aria-hidden="true" />
                 <span>
                   {videoFileName
-                    ? `Loaded locally: ${videoFileName} (0 bytes uploaded)`
-                    : "Drop MP4, WebM, or MOV CCTV recording here, or click to browse"}
+                    ? `Loaded locally: ${videoFileName} (stays in your browser)`
+                    : "Drop an MP4, WebM, or MOV video here, or click to choose a file"}
                 </span>
                 <input
                   id="cctv-video-upload"
@@ -1030,7 +1135,7 @@ export function LiveMonitorPage() {
                         setVideoPlaying(false);
                       }
                     }}
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--primary)] px-3.5 py-2 text-xs font-semibold text-[var(--primary-ink)] hover:bg-[var(--primary-hover)]"
                   >
                     {videoPlaying ? (
                       <Pause className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1040,7 +1145,7 @@ export function LiveMonitorPage() {
                     {videoPlaying ? "Pause" : "Play"}
                   </button>
 
-                  <label className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-800 bg-slate-950 px-3 py-1 text-xs text-slate-200">
+                  <label className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-ground)] px-3 py-1.5 text-xs font-medium text-[var(--ink)]">
                     <input
                       type="checkbox"
                       checked={videoLoop}
@@ -1048,7 +1153,7 @@ export function LiveMonitorPage() {
                         setVideoLoop(e.target.checked);
                         if (videoElRef.current) videoElRef.current.loop = e.target.checked;
                       }}
-                      className="accent-cyan-400"
+                      className="accent-[var(--primary)]"
                     />
                     Loop
                   </label>
@@ -1057,11 +1162,11 @@ export function LiveMonitorPage() {
             </div>
 
             {videoObjectUrl && (
-              <div className="flex items-center gap-3 font-mono text-[11px] text-slate-400 tabular-nums">
+              <div className="flex items-center gap-3 font-mono text-xs text-[var(--ink-muted)] tabular-nums">
                 <span>{formatSeconds(videoCurrentTime)}</span>
                 <input
                   type="range"
-                  aria-label="Video playback scrubber"
+                  aria-label="Video playback position"
                   min={0}
                   max={Math.max(0.1, videoDuration)}
                   step={0.1}
@@ -1071,7 +1176,7 @@ export function LiveMonitorPage() {
                     setVideoCurrentTime(nextT);
                     if (videoElRef.current) videoElRef.current.currentTime = nextT;
                   }}
-                  className="h-2 flex-1 accent-cyan-400"
+                  className="h-2 flex-1 accent-[var(--primary)]"
                 />
                 <span>{formatSeconds(videoDuration)}</span>
               </div>
@@ -1080,33 +1185,33 @@ export function LiveMonitorPage() {
         )}
 
         {inputMode === "SCREEN_CAPTURE" && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/80 pt-3">
-            <p className="text-xs text-slate-300">
-              Select any browser tab, IP camera web UI, or RTSP player window. Raw pixels stay in
-              local browser memory.
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-3.5">
+            <p className="text-xs text-[var(--ink-muted)]">
+              Pick any browser tab or window playing a camera feed. Video stays strictly inside your
+              browser memory.
             </p>
             <div className="flex items-center gap-2">
               {screenActive ? (
                 <button
                   type="button"
                   onClick={stopLiveMedia}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-500"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--alert)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
                 >
-                  Stop Capture
+                  Stop Sharing
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => void startScreenCapture()}
                   disabled={wasmLoading}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-cyan-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-60"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 py-2 text-xs font-semibold text-[var(--primary-ink)] hover:bg-[var(--primary-hover)] disabled:opacity-60"
                 >
                   {wasmLoading ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                   ) : (
                     <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
-                  Capture Screen / RTSP Tab
+                  Share Screen / CCTV Tab
                 </button>
               )}
             </div>
@@ -1114,55 +1219,51 @@ export function LiveMonitorPage() {
         )}
 
         {inputMode === "URFD_BENCHMARK" && (
-          <div className="space-y-3 border-t border-slate-800/80 pt-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-1.5">
-                {samples.map((s) => {
-                  const active = s.clip_id === selectedClipId;
-                  const isFall = s.true_label === "fall";
-                  return (
-                    <button
-                      key={s.clip_id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedClipId(s.clip_id);
-                        setNeckHist([]);
-                        setTrunkHist([]);
-                        setFallHist([]);
-                      }}
-                      className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium ring-1 transition ${
-                        active
-                          ? isFall
-                            ? "bg-rose-500/20 text-rose-100 ring-rose-500/50"
-                            : "bg-emerald-500/20 text-emerald-100 ring-emerald-500/50"
-                          : "bg-slate-950 text-slate-300 ring-slate-800 hover:bg-slate-800"
-                      }`}
-                    >
-                      <span
-                        className={`h-2 w-2 rounded-full ${isFall ? "bg-rose-400" : "bg-emerald-400"}`}
-                      />
-                      {s.display_name}
-                    </button>
-                  );
-                })}
+          <div className="space-y-3 border-t border-[var(--border)] pt-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <label
+                  htmlFor="sample-clip-select"
+                  className="text-xs font-medium text-[var(--ink-muted)]"
+                >
+                  Choose Demo Clip
+                </label>
+                <select
+                  id="sample-clip-select"
+                  value={selectedClipId}
+                  onChange={(e) => {
+                    setSelectedClipId(e.target.value);
+                    setNeckHist([]);
+                    setTrunkHist([]);
+                    setFallHist([]);
+                  }}
+                  className="min-h-10 min-w-[220px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink)]"
+                >
+                  {samples.map((s) => (
+                    <option key={s.clip_id} value={s.clip_id}>
+                      {humanSampleName(s.clip_id, s.true_label)} (
+                      {s.true_label === "fall" ? "Fall example" : "Daily movement"})
+                    </option>
+                  ))}
+                </select>
               </div>
 
               {playback && (
-                <div className="flex items-center gap-2 font-mono text-xs text-slate-300 tabular-nums">
+                <div className="flex items-center gap-2.5 font-mono text-xs text-[var(--ink-muted)] tabular-nums">
                   <span>
-                    Frame {urfdFrameIdx + 1}/{playback.n_frames}
+                    Frame {sampleFrameIdx + 1}/{playback.n_frames}
                   </span>
                   <button
                     type="button"
-                    onClick={() => setUrfdPlaying((v) => !v)}
-                    className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-cyan-500/20 px-3 py-1 text-cyan-200 ring-1 ring-cyan-500/40 hover:bg-cyan-500/30"
+                    onClick={() => setSamplePlaying((v) => !v)}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[var(--primary-soft)] px-3.5 py-1.5 font-sans text-xs font-semibold text-[var(--primary-text)] hover:opacity-90"
                   >
-                    {urfdPlaying ? (
+                    {samplePlaying ? (
                       <Pause className="h-3.5 w-3.5" aria-hidden="true" />
                     ) : (
                       <Play className="h-3.5 w-3.5" aria-hidden="true" />
                     )}
-                    {urfdPlaying ? "Pause" : "Play"}
+                    {samplePlaying ? "Pause" : "Play"}
                   </button>
                 </div>
               )}
@@ -1171,15 +1272,15 @@ export function LiveMonitorPage() {
             {playback && (
               <input
                 type="range"
-                aria-label="URFD frame scrubber"
+                aria-label="Sample clip frame scrubber"
                 min={0}
                 max={Math.max(0, playback.frames.length - 1)}
-                value={urfdFrameIdx}
+                value={sampleFrameIdx}
                 onChange={(e) => {
-                  setUrfdPlaying(false);
-                  setUrfdFrameIdx(Number(e.target.value));
+                  setSamplePlaying(false);
+                  setSampleFrameIdx(Number(e.target.value));
                 }}
-                className="h-2 w-full accent-cyan-400"
+                className="h-2 w-full accent-[var(--primary)]"
               />
             )}
           </div>
@@ -1187,10 +1288,10 @@ export function LiveMonitorPage() {
       </section>
 
       {/* Primary Monitoring Grid */}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        {/* Left: CCTV HUD Viewport + ROI Controls + Telemetry */}
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+        {/* Left: Obsidian Safety Viewport & Danger Zone Controls */}
         <div className="space-y-4 xl:col-span-7">
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             <CctvViewport
               videoEl={videoElRef.current}
               hasLiveVideo={
@@ -1199,9 +1300,8 @@ export function LiveMonitorPage() {
               }
               privacyMode={privacyMode}
               mirrored={inputMode === "WEBCAM" && mirrored}
-              cameraName={selectedCamera?.name ?? "Edge Node"}
+              cameraName={selectedCamera?.name ?? "Active Room"}
               fps={inputMode === "URFD_BENCHMARK" ? playback?.fps ?? 30 : liveFps}
-              payloadBytes={inputMode === "URFD_BENCHMARK" ? 2448 : livePayloadBytes}
               delegate={inputMode === "URFD_BENCHMARK" ? null : activeDelegate}
               imageLandmarks17={inputMode === "URFD_BENCHMARK" ? null : liveImageLandmarks}
               replayPts17={inputMode === "URFD_BENCHMARK" ? activePts : null}
@@ -1217,23 +1317,16 @@ export function LiveMonitorPage() {
               statusMessage={viewportStatusMsg}
             />
 
-            {/* ROI Polygon Toolbar & Diagnostic Strip */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/60 px-3.5 py-2.5 text-xs">
-              <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-400">
-                <span>
-                  WASM:{" "}
-                  <strong className="text-cyan-300">
-                    {activeDelegate ?? (inputMode === "URFD_BENCHMARK" ? "Server Replay" : "Idle")}
-                  </strong>
+            {/* Danger Zone & Privacy Summary Strip */}
+            <div className="surface-card flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs">
+              <div className="flex flex-wrap items-center gap-2 text-[var(--ink-muted)]">
+                <span className="font-medium text-[var(--ink)]">
+                  {humanPrivacyMode(privacyMode)}:
                 </span>
-                <span>·</span>
-                <span>
-                  Window Buffer:{" "}
-                  <strong className="text-slate-200">{bufferCount}/45</strong>
-                </span>
+                <span>{humanPrivacyDescription(privacyMode)}</span>
                 {roiBreach && (
-                  <span className="rounded bg-rose-500/20 px-2 py-0.5 font-semibold text-rose-300 ring-1 ring-rose-500/40">
-                    ZONE BREACH
+                  <span className="rounded-full bg-[var(--alert-soft)] px-2.5 py-0.5 font-semibold text-[var(--alert-text)]">
+                    Danger Zone Entry
                   </span>
                 )}
               </div>
@@ -1243,14 +1336,14 @@ export function LiveMonitorPage() {
                   type="button"
                   onClick={() => setRoiEditMode((v) => !v)}
                   aria-pressed={roiEditMode}
-                  className={`inline-flex min-h-8 items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold ring-1 transition ${
+                  className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
                     roiEditMode
-                      ? "bg-amber-500 text-slate-950 ring-amber-400"
-                      : "bg-slate-950 text-slate-200 ring-slate-700 hover:bg-slate-800"
+                      ? "border-[var(--caution)] bg-[var(--caution-soft)] text-[var(--caution)]"
+                      : "border-[var(--border)] bg-[var(--bg-ground)] text-[var(--ink)] hover:bg-[var(--bg-inset)]"
                   }`}
                 >
-                  <Eye className="h-3 w-3" aria-hidden="true" />
-                  {roiEditMode ? "Finish ROI Edit" : "Draw ROI Zone"}
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  {roiEditMode ? "Done Drawing" : "Danger Zone"}
                 </button>
 
                 {roiPolygon.length > 0 && (
@@ -1260,9 +1353,9 @@ export function LiveMonitorPage() {
                       setRoiPolygon([]);
                       setRoiBreach(false);
                     }}
-                    className="inline-flex min-h-8 items-center gap-1 rounded-md bg-slate-950 px-2.5 py-1 text-[11px] text-slate-300 ring-1 ring-slate-700 hover:text-white"
+                    className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-ground)] px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]"
                   >
-                    <Trash2 className="h-3 w-3" aria-hidden="true" /> Clear ROI
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Clear
                   </button>
                 )}
 
@@ -1271,90 +1364,242 @@ export function LiveMonitorPage() {
                     type="button"
                     onClick={() => void handleSaveRoi()}
                     disabled={roiSaving}
-                    className="inline-flex min-h-8 items-center gap-1 rounded-md bg-cyan-500/15 px-2.5 py-1 text-[11px] font-semibold text-cyan-200 ring-1 ring-cyan-500/40 hover:bg-cyan-500/25 disabled:opacity-50"
+                    className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-[var(--primary-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--primary-text)] hover:opacity-90 disabled:opacity-50"
                   >
-                    <RefreshCw className={`h-3 w-3 ${roiSaving ? "animate-spin" : ""}`} aria-hidden="true" />
-                    Save ROI
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${roiSaving ? "animate-spin" : ""}`}
+                      aria-hidden="true"
+                    />
+                    Save Zone
                   </button>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => downloadTelemetryCsv(csvRows)}
-                  disabled={csvRows.length === 0}
-                  className="inline-flex min-h-8 items-center gap-1 rounded-md bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 ring-1 ring-emerald-500/40 hover:bg-emerald-500/25 disabled:opacity-40"
-                >
-                  <Download className="h-3 w-3" aria-hidden="true" />
-                  Export CSV ({csvRows.length})
-                </button>
               </div>
             </div>
           </div>
-
-          <TelemetryChartsCard
-            kinematics={activeKin}
-            neckHistory={neckHist}
-            trunkHistory={trunkHist}
-            fallHistory={fallHist}
-            fallThreshold={fallThreshold}
-          />
         </div>
 
-        {/* Right: Side-by-Side 3D Twin + Fall Classifier */}
+        {/* Right: Actionable Safety Card, Sensitivity Presets, Tabbed Inspector */}
         <div className="space-y-4 xl:col-span-5">
-          <Avatar3DCanvas
-            pts={activePts}
-            strain={activeKin.joint_strain}
-            boneEdges={playback?.bone_edges ?? DEFAULT_EDGES}
-            fallAlert={activeAlert}
-            fpsLabel={
-              inputMode === "URFD_BENCHMARK"
-                ? `${playback?.fps ?? 30} FPS Holdout`
-                : `Live ${liveFps} FPS`
-            }
-            payloadBytes={inputMode === "URFD_BENCHMARK" ? 2448 : livePayloadBytes}
-          />
-
           <FallClassifierCard
             predictedClass={activeClass}
             fallProb={activeProb}
             postFallAlert={activeAlert}
-            inferenceMs={inputMode === "URFD_BENCHMARK" ? null : liveInfMs}
             threshold={fallThreshold}
           />
 
-          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-2 text-xs">
-            <div className="font-semibold uppercase tracking-wider text-slate-300">
-              Active Joint Angles &amp; Ergonomics
+          {/* Alert Sensitivity Presets */}
+          <div className="surface-card space-y-3 p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-display text-sm font-semibold text-[var(--ink)]">
+                Alert Sensitivity
+              </span>
+              <span className="text-xs font-medium text-[var(--primary-text)] tabular-nums">
+                {humanSensitivityLabel(fallThreshold)} ({Math.round(fallThreshold * 100)}%)
+              </span>
             </div>
-            <div className="grid grid-cols-2 gap-2 font-mono text-[11px] tabular-nums">
-              <div className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2">
-                <div className="text-[10px] text-slate-400">Upper Arm Angle</div>
-                <div className="mt-0.5 font-semibold text-slate-100">
-                  {activeKin.upper_arm_deg.toFixed(1)}°
-                </div>
-              </div>
-              <div className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2">
-                <div className="text-[10px] text-slate-400">Shoulder Asym</div>
-                <div className="mt-0.5 font-semibold text-slate-100">
-                  {activeKin.shoulder_asym_deg.toFixed(1)}°
-                </div>
-              </div>
-              <div className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2">
-                <div className="text-[10px] text-slate-400">Knee Flexion</div>
-                <div className="mt-0.5 font-semibold text-slate-100">
-                  {activeKin.knee_flexion_deg !== null
-                    ? `${activeKin.knee_flexion_deg.toFixed(1)}°`
-                    : "Occluded"}
-                </div>
-              </div>
-              <div className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2">
-                <div className="text-[10px] text-slate-400">Privacy Mode</div>
-                <div className="mt-0.5 truncate font-semibold text-emerald-300">
-                  {privacyMode}
-                </div>
-              </div>
+
+            <div
+              role="group"
+              aria-label="Alert sensitivity presets"
+              className="grid grid-cols-3 gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-inset)] p-1"
+            >
+              {SENSITIVITY_PRESETS.map((preset) => {
+                const active = humanSensitivityLabel(fallThreshold) === preset.label;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => setFallThreshold(preset.value)}
+                    aria-pressed={active}
+                    className={`min-h-9 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      active
+                        ? "bg-[var(--bg-surface)] text-[var(--primary-text)] shadow-sm"
+                        : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
             </div>
+
+            <p className="text-xs text-[var(--ink-muted)]">
+              {SENSITIVITY_PRESETS.find((p) => p.label === humanSensitivityLabel(fallThreshold))?.hint}
+            </p>
+          </div>
+
+          {/* Tabbed Inspector */}
+          <div className="surface-card space-y-4 p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                role="tablist"
+                aria-label="Safety inspector views"
+                className="flex flex-wrap gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg-inset)] p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={inspectorTab === "posture"}
+                  onClick={() => setInspectorTab("posture")}
+                  className={`min-h-9 rounded-lg px-3 py-1 text-xs font-semibold ${
+                    inspectorTab === "posture"
+                      ? "bg-[var(--bg-surface)] text-[var(--primary-text)] shadow-sm"
+                      : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                  }`}
+                >
+                  Posture Health
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={inspectorTab === "view3d"}
+                  onClick={() => setInspectorTab("view3d")}
+                  className={`min-h-9 rounded-lg px-3 py-1 text-xs font-semibold ${
+                    inspectorTab === "view3d"
+                      ? "bg-[var(--bg-surface)] text-[var(--primary-text)] shadow-sm"
+                      : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                  }`}
+                >
+                  3D View
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={inspectorTab === "events"}
+                  onClick={() => setInspectorTab("events")}
+                  className={`min-h-9 rounded-lg px-3 py-1 text-xs font-semibold ${
+                    inspectorTab === "events"
+                      ? "bg-[var(--bg-surface)] text-[var(--primary-text)] shadow-sm"
+                      : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                  }`}
+                >
+                  Recent Events
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => downloadTelemetryCsv(csvRows, "siluet-posture-log")}
+                disabled={csvRows.length === 0}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-ground)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-inset)] disabled:opacity-40"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Export CSV ({csvRows.length})
+              </button>
+            </div>
+
+            {inspectorTab === "posture" && (
+              <div className="space-y-4">
+                <TelemetryChartsCard
+                  kinematics={activeKin}
+                  neckHistory={neckHist}
+                  trunkHistory={trunkHist}
+                  fallHistory={fallHist}
+                  fallThreshold={fallThreshold}
+                />
+
+                <div className="grid grid-cols-2 gap-2.5 text-xs tabular-nums">
+                  <div className="inset-panel px-3 py-2.5">
+                    <div className="text-[11px] text-[var(--ink-muted)]">Upper Arm Angle</div>
+                    <div className="mt-0.5 font-mono font-semibold text-[var(--ink)]">
+                      {activeKin.upper_arm_deg.toFixed(1)}°
+                    </div>
+                  </div>
+                  <div className="inset-panel px-3 py-2.5">
+                    <div className="text-[11px] text-[var(--ink-muted)]">Shoulder Balance</div>
+                    <div className="mt-0.5 font-mono font-semibold text-[var(--ink)]">
+                      {activeKin.shoulder_asym_deg.toFixed(1)}°
+                    </div>
+                  </div>
+                  <div className="inset-panel px-3 py-2.5">
+                    <div className="text-[11px] text-[var(--ink-muted)]">Knee Bend</div>
+                    <div className="mt-0.5 font-mono font-semibold text-[var(--ink)]">
+                      {activeKin.knee_flexion_deg !== null
+                        ? `${activeKin.knee_flexion_deg.toFixed(1)}°`
+                        : "Hidden by desk"}
+                    </div>
+                  </div>
+                  <div className="inset-panel px-3 py-2.5">
+                    <div className="text-[11px] text-[var(--ink-muted)]">Assessment Mode</div>
+                    <div className="mt-0.5 truncate font-semibold text-[var(--primary-text)]">
+                      {humanPostureMode(
+                        activeKin.active_mode,
+                        activeKin.occlusion_fallback_triggered
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {inspectorTab === "view3d" && (
+              <Avatar3DCanvas
+                pts={activePts}
+                strain={activeKin.joint_strain}
+                boneEdges={playback?.bone_edges ?? DEFAULT_EDGES}
+                fallAlert={activeAlert}
+                fpsLabel={
+                  inputMode === "URFD_BENCHMARK"
+                    ? `${playback?.fps ?? 30} FPS sample`
+                    : `Live ${liveFps} FPS`
+                }
+                heightClass="h-[300px]"
+              />
+            )}
+
+            {inspectorTab === "events" && (
+              <div className="space-y-3">
+                {recentEvents.length === 0 ? (
+                  <div className="inset-panel p-6 text-center space-y-2">
+                    <p className="text-sm font-medium text-[var(--ink)]">
+                      No safety events recorded for this room yet
+                    </p>
+                    <p className="text-xs text-[var(--ink-muted)]">
+                      Confirmed falls or danger-zone entries will appear here automatically.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--bg-ground)]">
+                    {recentEvents.map((ev) => (
+                      <div
+                        key={ev.incident_id}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                      >
+                        <div>
+                          <div className="font-semibold text-[var(--ink)]">
+                            {humanEventType(ev.event_type)} · {ev.camera_name}
+                          </div>
+                          <div className="text-[11px] text-[var(--ink-muted)] tabular-nums">
+                            {new Date(ev.created_at).toLocaleString()} ·{" "}
+                            {Math.round(ev.fall_prob * 100)}% confidence
+                          </div>
+                        </div>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                            ev.status === "OPEN"
+                              ? "bg-[var(--alert-soft)] text-[var(--alert-text)]"
+                              : ev.status === "ACKNOWLEDGED"
+                                ? "bg-[var(--caution-soft)] text-[var(--caution)]"
+                                : "bg-[var(--safe-soft)] text-[var(--safe)]"
+                          }`}
+                        >
+                          {humanIncidentStatus(ev.status)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex justify-end">
+                  <Link
+                    to="/app/incidents"
+                    className="text-xs font-semibold text-[var(--primary-text)] hover:underline"
+                  >
+                    Open full safety log
+                  </Link>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

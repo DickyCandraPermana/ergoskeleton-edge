@@ -18,14 +18,30 @@ import {
   sendFallBrowserNotification,
   unlockAudioContext,
 } from "../lib/audioAlarm";
+import { humanEventType } from "../lib/labels";
 import type { IncidentItem, WorkspaceSettings } from "../types/ergoskeleton";
+
+const ONBOARDING_STORAGE_KEY = "siluet_onboarded";
+
+function readOnboardedFlag(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    return window.localStorage.getItem(ONBOARDING_STORAGE_KEY) === "1";
+  } catch {
+    return true;
+  }
+}
 
 interface WorkspaceContextValue {
   workspace: WorkspaceSettings | null;
   openIncidentsCount: number;
+  incidentsVersion: number;
   audioMuted: boolean;
   browserNotifEnabled: boolean;
   lastBannerIncident: IncidentItem | null;
+  onboardingOpen: boolean;
+  openOnboarding: () => void;
+  closeOnboarding: (markDone?: boolean) => void;
   dismissBannerIncident: () => void;
   setBannerIncident: (inc: IncidentItem) => void;
   refreshWorkspace: () => Promise<void>;
@@ -40,9 +56,26 @@ const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [workspace, setWorkspace] = useState<WorkspaceSettings | null>(null);
   const [openIncidentsCount, setOpenIncidentsCount] = useState(0);
+  const [incidentsVersion, setIncidentsVersion] = useState(0);
   const [audioMuted, setAudioMuted] = useState(false);
   const [browserNotifEnabled, setBrowserNotifEnabled] = useState(false);
   const [lastBannerIncident, setLastBannerIncident] = useState<IncidentItem | null>(null);
+  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(() => !readOnboardedFlag());
+
+  const openOnboarding = useCallback(() => {
+    setOnboardingOpen(true);
+  }, []);
+
+  const closeOnboarding = useCallback((markDone = true) => {
+    setOnboardingOpen(false);
+    if (markDone && typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(ONBOARDING_STORAGE_KEY, "1");
+      } catch {
+        // Ignore storage write errors
+      }
+    }
+  }, []);
 
   const refreshWorkspace = useCallback(async () => {
     try {
@@ -118,11 +151,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       playFallAlertChime({ muted: audioMuted, force: true });
       if (browserNotifEnabled) {
         sendFallBrowserNotification(
-          `Fall Alert: ${inc.camera_name}`,
-          `${inc.event_type} (${Math.round(inc.fall_prob * 100)}% confidence, RULA ${inc.rula_score})`
+          `Siluet Safety Alert: ${inc.camera_name}`,
+          `${humanEventType(inc.event_type)} (${Math.round(inc.fall_prob * 100)}% confidence)`
         );
       }
       await refreshOpenIncidents();
+      setIncidentsVersion((v) => v + 1);
       return inc;
     },
     [audioMuted, browserNotifEnabled, refreshOpenIncidents]
@@ -133,9 +167,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       value={{
         workspace,
         openIncidentsCount,
+        incidentsVersion,
         audioMuted,
         browserNotifEnabled,
         lastBannerIncident,
+        onboardingOpen,
+        openOnboarding,
+        closeOnboarding,
         dismissBannerIncident: () => setLastBannerIncident(null),
         setBannerIncident: (inc) => setLastBannerIncident(inc),
         refreshWorkspace,

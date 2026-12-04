@@ -10,16 +10,23 @@ import {
   Camera,
   ChevronLeft,
   ChevronRight,
+  Compass,
   Grid2x2,
   Menu,
+  Moon,
   Settings,
   ShieldCheck,
   Siren,
+  Sun,
   Volume2,
   VolumeX,
   X,
 } from "lucide-react";
+import { useTheme } from "../context/ThemeContext";
 import { useWorkspace } from "../context/WorkspaceContext";
+import { humanEventType } from "../lib/labels";
+import { BrandLockup, BrandMark } from "./BrandMark";
+import { OnboardingModal } from "./OnboardingModal";
 
 interface NavItem {
   to: string;
@@ -31,12 +38,14 @@ interface NavItem {
 
 export function AppShell() {
   const navigate = useNavigate();
+  const { theme, toggleTheme } = useTheme();
   const {
     workspace,
     openIncidentsCount,
     audioMuted,
     browserNotifEnabled,
     lastBannerIncident,
+    openOnboarding,
     dismissBannerIncident,
     toggleAudioMute,
     toggleBrowserNotifications,
@@ -62,24 +71,24 @@ export function AppShell() {
       group: "Monitoring",
       items: [
         { to: "/app", label: "Live Monitor", icon: Activity, end: true },
-        { to: "/app/cameras", label: "CCTV Camera Wall", icon: Grid2x2 },
+        { to: "/app/cameras", label: "Rooms & Cameras", icon: Grid2x2 },
       ],
     },
     {
-      group: "Operations",
+      group: "Safety Log",
       items: [
         {
           to: "/app/incidents",
-          label: "Incidents & Alerts",
+          label: "Safety Alerts",
           icon: AlertTriangle,
           badge: openIncidentsCount,
         },
-        { to: "/app/analytics", label: "Analytics & Reports", icon: BarChart3 },
+        { to: "/app/analytics", label: "Reports & Insights", icon: BarChart3 },
       ],
     },
     {
-      group: "System",
-      items: [{ to: "/app/settings", label: "Integrations & Settings", icon: Settings }],
+      group: "Workspace",
+      items: [{ to: "/app/settings", label: "Settings & Alerts", icon: Settings }],
     },
   ];
 
@@ -96,12 +105,12 @@ export function AppShell() {
   };
 
   const renderSidebarLinks = (isMobile = false) => (
-    <div className="flex flex-1 flex-col justify-between gap-4 overflow-y-auto px-2.5 py-4">
+    <div className="flex flex-1 flex-col justify-between gap-4 overflow-y-auto px-3 py-4">
       <div className="space-y-5">
         {navGroups.map((grp) => (
           <div key={grp.group} className="space-y-1">
             {(!collapsed || isMobile) && (
-              <div className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              <div className="px-2.5 text-[11px] font-semibold text-[var(--ink-muted)]">
                 {grp.group}
               </div>
             )}
@@ -118,21 +127,32 @@ export function AppShell() {
                       if (isMobile) setMobileOpen(false);
                     }}
                     className={({ isActive }) =>
-                      `group flex min-h-11 items-center justify-between gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition ${
+                      `group flex min-h-11 items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition-colors ${
                         isActive
-                          ? "border-l-2 border-cyan-400 bg-cyan-500/12 text-white"
-                          : "border-l-2 border-transparent text-slate-300 hover:bg-slate-900 hover:text-white"
+                          ? "bg-[var(--primary-soft)] font-semibold text-[var(--primary-text)]"
+                          : "text-[var(--ink-muted)] hover:bg-[var(--bg-inset)] hover:text-[var(--ink)]"
                       }`
                     }
                   >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <Icon className="h-4 w-4 shrink-0 text-cyan-400" aria-hidden="true" />
-                      {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
-                    </span>
-                    {typeof item.badge === "number" && item.badge > 0 && (
-                      <span className="inline-flex min-w-5 items-center justify-center rounded-md bg-rose-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-300 ring-1 ring-rose-500/40 tabular-nums">
-                        {item.badge}
-                      </span>
+                    {({ isActive }) => (
+                      <>
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <Icon
+                            className={`h-4 w-4 shrink-0 ${
+                              isActive ? "text-[var(--primary-text)]" : "text-[var(--ink-muted)]"
+                            }`}
+                            aria-hidden="true"
+                          />
+                          {(!collapsed || isMobile) && (
+                            <span className="truncate">{item.label}</span>
+                          )}
+                        </span>
+                        {typeof item.badge === "number" && item.badge > 0 && (
+                          <span className="inline-flex min-w-5 items-center justify-center rounded-md bg-[var(--alert-soft)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--alert-text)] tabular-nums">
+                            {item.badge}
+                          </span>
+                        )}
+                      </>
                     )}
                   </NavLink>
                 );
@@ -142,44 +162,68 @@ export function AppShell() {
         ))}
       </div>
 
-      <div className="border-t border-slate-800/80 pt-3">
+      <div className="space-y-1 border-t border-[var(--border)] pt-3">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={theme === "dark" ? "Switch to Daylight theme" : "Switch to Night-Shift dark theme"}
+          className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium text-[var(--ink-muted)] hover:bg-[var(--bg-inset)] hover:text-[var(--ink)]"
+        >
+          {theme === "dark" ? (
+            <Sun className="h-4 w-4 shrink-0 text-[var(--caution)]" aria-hidden="true" />
+          ) : (
+            <Moon className="h-4 w-4 shrink-0" aria-hidden="true" />
+          )}
+          {(!collapsed || isMobile) && (
+            <span className="truncate">
+              {theme === "dark" ? "Daylight Mode" : "Night-Shift Dark"}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (isMobile) setMobileOpen(false);
+            openOnboarding();
+          }}
+          aria-label="Open setup wizard"
+          className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium text-[var(--ink-muted)] hover:bg-[var(--bg-inset)] hover:text-[var(--ink)]"
+        >
+          <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {(!collapsed || isMobile) && <span className="truncate">Setup Wizard</span>}
+        </button>
+
         <Link
           to="/"
-          className="flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-400 transition hover:bg-slate-900 hover:text-slate-100"
-          aria-label="Back to Landing"
+          className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium text-[var(--ink-muted)] hover:bg-[var(--bg-inset)] hover:text-[var(--ink)]"
+          aria-label="Back to Siluet Home"
         >
           <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {(!collapsed || isMobile) && <span>Back to Landing</span>}
+          {(!collapsed || isMobile) && <span className="truncate">Back to Home</span>}
         </Link>
       </div>
     </div>
   );
 
   return (
-    <div className="flex min-h-screen bg-slate-950 text-slate-100">
+    <div className="flex min-h-screen bg-[var(--bg-ground)] text-[var(--ink)]">
       {/* Desktop Collapsible Sidebar */}
       <aside
-        className={`no-print hidden shrink-0 flex-col border-r border-slate-800/90 bg-slate-950 transition-all duration-150 lg:flex ${
-          collapsed ? "w-16" : "w-60"
+        className={`no-print hidden shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg-surface)] transition-all duration-150 lg:flex ${
+          collapsed ? "w-[72px]" : "w-64"
         }`}
       >
-        <div className="flex h-14 items-center justify-between border-b border-slate-800/90 px-3">
-          <Link to="/" className="flex items-center gap-2.5 overflow-hidden">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-cyan-500/15 text-cyan-400 ring-1 ring-cyan-500/30">
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            </span>
-            {!collapsed && (
-              <span className="truncate font-display text-sm font-bold tracking-tight text-white">
-                ErgoSkeleton
-              </span>
-            )}
+        <div className="flex h-16 items-center justify-between border-b border-[var(--border)] px-3.5">
+          <Link to="/" className="flex items-center overflow-hidden" aria-label="Siluet home">
+            {collapsed ? <BrandMark size={30} /> : <BrandLockup showSubtitle size={30} />}
           </Link>
           <button
             type="button"
             onClick={() => setCollapsed((v) => !v)}
             aria-expanded={!collapsed}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-900 hover:text-white"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--bg-inset)] hover:text-[var(--ink)]"
           >
             {collapsed ? (
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -195,21 +239,24 @@ export function AppShell() {
       {mobileOpen && (
         <div className="no-print fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-black/75"
+            className="fixed inset-0 bg-black/55"
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative z-10 flex w-68 max-w-[85vw] flex-col border-r border-slate-800 bg-slate-950">
-            <div className="flex h-14 items-center justify-between border-b border-slate-800 px-3.5">
-              <Link to="/" className="flex items-center gap-2">
-                <ShieldCheck className="h-5 w-5 text-cyan-400" aria-hidden="true" />
-                <span className="font-display text-sm font-bold text-white">ErgoSkeleton</span>
+          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col border-r border-[var(--border)] bg-[var(--bg-surface)]">
+            <div className="flex h-16 items-center justify-between border-b border-[var(--border)] px-4">
+              <Link
+                to="/"
+                onClick={() => setMobileOpen(false)}
+                aria-label="Siluet home"
+              >
+                <BrandLockup showSubtitle size={28} />
               </Link>
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
                 aria-label="Close navigation menu"
-                className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-300 hover:bg-slate-900"
+                className="flex h-10 w-10 items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--bg-inset)] hover:text-[var(--ink)]"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -222,24 +269,25 @@ export function AppShell() {
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Operational Top Bar */}
-        <header className="no-print sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/90 bg-slate-950/95 px-4 py-2.5 backdrop-blur-sm">
+        <header className="no-print sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-surface)] px-4 py-2.5 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open navigation menu"
               aria-expanded={mobileOpen}
-              className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-200 lg:hidden"
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg-ground)] text-[var(--ink)] lg:hidden"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="truncate font-display text-sm font-semibold text-white">
-                  {workspace?.workspace_name ?? "ErgoSkeleton Edge Facility"}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="truncate font-display text-sm font-semibold text-[var(--ink)] sm:text-base">
+                  {workspace?.workspace_name ?? "Siluet Safety Workspace"}
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/12 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-300 ring-1 ring-emerald-500/35">
-                  <ShieldCheck className="h-3 w-3" aria-hidden="true" /> ZERO RAW VIDEO STORED
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--safe-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--safe)]">
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  On-device privacy active
                 </span>
               </div>
             </div>
@@ -250,11 +298,11 @@ export function AppShell() {
               type="button"
               onClick={() => void toggleAudioMute()}
               aria-pressed={!audioMuted}
-              aria-label={audioMuted ? "Unmute alert audio" : "Mute alert audio"}
-              className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium ring-1 transition ${
+              aria-label={audioMuted ? "Unmute alert sound" : "Mute alert sound"}
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium ${
                 audioMuted
-                  ? "bg-slate-900 text-slate-400 ring-slate-800 hover:text-slate-200"
-                  : "bg-slate-900 text-emerald-300 ring-emerald-500/35 hover:bg-slate-800"
+                  ? "border-[var(--border)] bg-[var(--bg-ground)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                  : "border-[var(--safe)] bg-[var(--safe-soft)] text-[var(--safe)]"
               }`}
             >
               {audioMuted ? (
@@ -262,7 +310,7 @@ export function AppShell() {
               ) : (
                 <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
               )}
-              <span className="hidden sm:inline">{audioMuted ? "Muted" : "Audio On"}</span>
+              <span className="hidden sm:inline">{audioMuted ? "Sound Off" : "Sound On"}</span>
             </button>
 
             <button
@@ -271,13 +319,13 @@ export function AppShell() {
               aria-pressed={browserNotifEnabled}
               aria-label={
                 browserNotifEnabled
-                  ? "Disable browser notifications"
-                  : "Enable browser notifications"
+                  ? "Disable desktop notifications"
+                  : "Enable desktop notifications"
               }
-              className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium ring-1 transition ${
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium ${
                 browserNotifEnabled
-                  ? "bg-cyan-500/15 text-cyan-200 ring-cyan-500/40"
-                  : "bg-slate-900 text-slate-300 ring-slate-800 hover:bg-slate-800"
+                  ? "border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary-text)]"
+                  : "border-[var(--border)] bg-[var(--bg-ground)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
               }`}
             >
               {browserNotifEnabled ? (
@@ -285,7 +333,7 @@ export function AppShell() {
               ) : (
                 <BellOff className="h-3.5 w-3.5" aria-hidden="true" />
               )}
-              <span className="hidden sm:inline">
+              <span className="hidden md:inline">
                 {browserNotifEnabled ? "Alerts On" : "Desktop Alerts"}
               </span>
             </button>
@@ -294,31 +342,34 @@ export function AppShell() {
               type="button"
               onClick={() => void handleSimulate()}
               disabled={simulating}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-200 ring-1 ring-amber-500/40 transition hover:bg-amber-500/25 disabled:opacity-50"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--caution)] bg-[var(--caution-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--caution)] hover:opacity-90 disabled:opacity-50"
             >
               <Siren className="h-3.5 w-3.5" aria-hidden="true" />
-              {simulating ? "Simulating..." : "Simulate Alert"}
+              {simulating ? "Running Drill..." : "Run Alert Drill"}
             </button>
 
             <button
               type="button"
-              onClick={() => navigate("/app?autostart=webcam")}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400"
+              onClick={() => navigate("/app?source=webcam")}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--primary)] px-3.5 py-1.5 text-xs font-semibold text-[var(--primary-ink)] hover:bg-[var(--primary-hover)]"
             >
               <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-              Open Webcam
+              Start Webcam
             </button>
           </div>
         </header>
 
         {simError && (
-          <div className="no-print flex items-center justify-between border-b border-rose-800 bg-rose-950/90 px-4 py-2 text-xs text-rose-200">
-            <span>Simulation failed: {simError}</span>
+          <div
+            role="alert"
+            className="no-print flex items-center justify-between border-b border-[var(--alert)] bg-[var(--alert-soft)] px-4 py-2 text-xs text-[var(--alert-text)] sm:px-6"
+          >
+            <span>Could not run alert drill: {simError}</span>
             <button
               type="button"
               onClick={() => setSimError(null)}
               aria-label="Dismiss error"
-              className="text-rose-300 hover:text-white"
+              className="rounded p-1 hover:bg-black/10"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -326,28 +377,32 @@ export function AppShell() {
         )}
 
         {lastBannerIncident && (
-          <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-rose-500/50 bg-rose-950/85 px-4 py-2.5 text-xs text-rose-100">
+          <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-[var(--alert)] bg-[var(--alert-soft)] px-4 py-2.5 text-xs text-[var(--ink)] sm:px-6">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
+              <AlertTriangle
+                className="h-4 w-4 shrink-0 text-[var(--alert-text)]"
+                aria-hidden="true"
+              />
               <span>
-                <strong>{lastBannerIncident.event_type}</strong> on{" "}
-                <span className="font-semibold">{lastBannerIncident.camera_name}</span> (
-                {Math.round(lastBannerIncident.fall_prob * 100)}% fall prob, RULA{" "}
-                {lastBannerIncident.rula_score})
+                <strong className="text-[var(--alert-text)]">
+                  {humanEventType(lastBannerIncident.event_type)}
+                </strong>{" "}
+                in <span className="font-semibold">{lastBannerIncident.camera_name}</span> (
+                {Math.round(lastBannerIncident.fall_prob * 100)}% confidence)
               </span>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5">
               <Link
                 to="/app/incidents"
-                className="rounded-md bg-rose-600 px-2.5 py-1 font-semibold text-white hover:bg-rose-500"
+                className="rounded-lg bg-[var(--alert)] px-3 py-1.5 font-semibold text-white hover:opacity-90"
               >
-                Review Incident
+                Review Alert
               </Link>
               <button
                 type="button"
                 onClick={dismissBannerIncident}
-                aria-label="Dismiss incident banner"
-                className="text-rose-300 hover:text-white"
+                aria-label="Dismiss alert banner"
+                className="rounded p-1 text-[var(--ink-muted)] hover:text-[var(--ink)]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -359,6 +414,8 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+
+      <OnboardingModal />
     </div>
   );
 }
