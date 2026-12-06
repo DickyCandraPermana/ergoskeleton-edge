@@ -36,7 +36,7 @@ const CONNECTION_METHODS = [
     id: "webcam",
     title: "Webcam",
     detail:
-      "Plug in a USB webcam or use a laptop camera for instant room, desk, or bedside monitoring.",
+      "Plug in a USB webcam or use a laptop camera for instant workstation, lab, or shop-floor monitoring.",
     icon: Camera,
   },
   {
@@ -64,28 +64,10 @@ const CONNECTION_METHODS = [
 
 const SPACES_SHOWCASE = [
   {
-    id: "senior-care",
-    label: "Senior Care",
-    headline: "Fall protection without cameras watching residents",
-    body: "Monitor hallways and shared lounges in Skeleton Only or Privacy Blur mode. Families and residents keep their privacy, while care staff get immediate fall alerts and 3D posture replay for shift handoffs.",
-    note: "Recommended shield: Skeleton Only",
-    image: "/brand/hero-care-room.png",
-    imageAlt: "Sunlit senior care hallway with natural timber seating and warm plaster walls",
-  },
-  {
-    id: "clinics",
-    label: "Clinics & Wards",
-    headline: "Calm triage for busy daytime rounds and quiet night shifts",
-    body: "Switch to Night-Shift dark mode at dim nursing stations. Every confirmed fall logs a Needs Review alert that staff can acknowledge, annotate, and resolve across shift changes.",
-    note: "Recommended mode: Daylight & Night-Shift toggle",
-    image: "/brand/hero-care-room.png",
-    imageAlt: "Bright clinic corridor designed for calm, non-intrusive patient safety",
-  },
-  {
     id: "warehouses",
     label: "Warehouses & Safety",
     headline: "Spot slips, heavy lifting strain, and restricted zone entries",
-    body: "Draw a custom Danger Zone around forklifts or machinery bays. Track full-body lifting posture without turning the warehouse floor into a surveillance feed.",
+    body: "Draw a custom Danger Zone around forklifts or machinery bays. Track full-body REBA lifting posture and real-time falls without turning the floor into a surveillance feed.",
     note: "Includes custom Danger Zone alerts",
     image: "/brand/usecase-warehouse.png",
     imageAlt: "Bright modern industrial warehouse floor with clearly marked green and yellow safety walkways",
@@ -93,11 +75,20 @@ const SPACES_SHOWCASE = [
   {
     id: "offices",
     label: "Ergonomic Offices",
-    headline: "Posture checks that adapt when desks block the camera",
-    body: "When a desk hides knees and ankles, Siluet automatically switches to Seated Desk Mode so neck tilt and upper-back strain readings stay accurate.",
+    headline: "Non-punitive posture checks that adapt when desks block the camera",
+    body: "When a desk hides knees and ankles, Siluet automatically switches to Seated Desk Mode so neck tilt and upper-back RULA readings stay accurate—logging anonymous workstation trends for HSE teams.",
     note: "Automatic seated posture adaptation",
     image: "/brand/usecase-warehouse.png",
     imageAlt: "Clean industrial workbench and seated inspection stations in bright daylight",
+  },
+  {
+    id: "workshops",
+    label: "Workshops & Labs",
+    headline: "Calm HSE triage for active daytime shifts and dim control rooms",
+    body: "Switch to Night-Shift dark mode at operator consoles. Every confirmed slip, fall, or zone breach logs a Needs Review alert with 3D posture replay for fast shift handoffs.",
+    note: "Recommended mode: Daylight & Night-Shift toggle",
+    image: "/brand/hero-care-room.png",
+    imageAlt: "Bright modern facility corridor designed for calm, non-intrusive workplace safety",
   },
 ];
 
@@ -112,7 +103,7 @@ export function LandingPage() {
   const [playing, setPlaying] = useState(true);
 
   const [heroView, setHeroView] = useState<"privacy" | "room">("privacy");
-  const [activeSpaceId, setActiveSpaceId] = useState<string>("senior-care");
+  const [activeSpaceId, setActiveSpaceId] = useState<string>("warehouses");
 
   useEffect(() => {
     fetchHealth().then(setHealth).catch(() => {});
@@ -453,8 +444,8 @@ export function LandingPage() {
                   <>
                     <div className="relative overflow-hidden rounded-[14px] border border-[#1E2724] bg-[#0B0F0E]">
                       <img
-                        src="/brand/hero-care-room.png"
-                        alt="Sunlit care hallway where camera pixels remain strictly in browser memory"
+                        src="/brand/usecase-warehouse.png"
+                        alt="Bright workplace floor where camera pixels remain strictly in browser memory"
                         width={1280}
                         height={720}
                         fetchPriority="high"
@@ -706,7 +697,7 @@ export function LandingPage() {
                   <div className="text-xs font-semibold text-[var(--ink-muted)]">Community</div>
                   <div className="font-display text-3xl font-bold text-[var(--ink)]">Free</div>
                   <p className="text-sm text-[var(--ink-muted)]">
-                    For home caregivers, safety evaluations, and single-room checks.
+                    For small teams, ergonomic evaluations, and single-workstation checks.
                   </p>
                   <ul className="space-y-2.5 pt-2 text-sm text-[var(--ink)]">
                     <li className="flex items-start gap-2">
@@ -739,7 +730,7 @@ export function LandingPage() {
                     $49 <span className="text-sm font-normal text-[var(--ink-muted)]">/ mo</span>
                   </div>
                   <p className="text-sm text-[var(--ink-muted)]">
-                    For care homes, clinics, and warehouse safety teams.
+                    For offices, laboratories, workshops, and warehouse HSE teams.
                   </p>
                   <ul className="space-y-2.5 pt-2 text-sm text-[var(--ink)]">
                     <li className="flex items-start gap-2">
